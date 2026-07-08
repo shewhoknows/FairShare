@@ -604,9 +604,16 @@ private struct InkAuthField: View {
                         .accessibilityHidden(true)
                 }
 
-                TextField(placeholder, text: $text)
+                TextField(
+                    text: $text,
+                    prompt: Text(placeholder)
+                        .foregroundStyle(InkReceiptTheme.fadedInk.opacity(0.82))
+                ) {
+                    EmptyView()
+                }
                     .font(.system(size: 18, weight: .semibold, design: .serif))
                     .foregroundStyle(InkReceiptTheme.structureInk)
+                    .tint(InkReceiptTheme.rupeeBlue)
                     .multilineTextAlignment(textAlignment)
                     .keyboardType(keyboardType)
                     .textContentType(textContentType)
@@ -631,7 +638,14 @@ private struct InkAuthField: View {
                         }
                     }
             }
-            .padding(.vertical, 10)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(InkReceiptTheme.structureInk.opacity(0.045), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .stroke(InkReceiptTheme.structureInk.opacity(0.10), lineWidth: 1)
+            }
+            .padding(.vertical, 4)
 
             PerforationDivider(color: InkReceiptTheme.structureInk.opacity(0.30))
         }

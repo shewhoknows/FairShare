@@ -1050,7 +1050,7 @@ struct BillBanditInkPrototypeView: View {
                 }
             )
         case .liveLedger:
-            if let trip = store.trip(id: selectedTripID) {
+            if let trip = store.trip(id: selectedTripID) ?? store.trips.first {
                 LiveLedgerInkScreen(
                     trip: trip,
                     summary: store.summary(for: trip),
@@ -1083,6 +1083,18 @@ struct BillBanditInkPrototypeView: View {
                     },
                     onTab: handleTab
                 )
+                .onAppear {
+                    selectedTripID = trip.id
+                }
+            } else {
+                TripsEmptyInkScreen(
+                    onStart: {
+                        editingTripID = nil
+                        tripDraft = .fresh
+                        screen = .newLedger
+                    },
+                    onTab: handleTab
+                )
             }
         case .settle:
             if let trip = store.trip(id: selectedTripID) ?? store.trips.first {
@@ -1106,6 +1118,15 @@ struct BillBanditInkPrototypeView: View {
                     onSettings: {
                         selectedTripID = trip.id
                         settlementSettingsSheet = SettlementSettingsSheetState(tripID: trip.id)
+                    },
+                    onTab: handleTab
+                )
+            } else {
+                TripsEmptyInkScreen(
+                    onStart: {
+                        editingTripID = nil
+                        tripDraft = .fresh
+                        screen = .newLedger
                     },
                     onTab: handleTab
                 )
@@ -1139,6 +1160,15 @@ struct BillBanditInkPrototypeView: View {
                     screen = .settle
                     recordPaymentSheet = RecordPaymentSheetState(tripID: trip.id, settlement: settlement)
                 }
+            } else {
+                TripsEmptyInkScreen(
+                    onStart: {
+                        editingTripID = nil
+                        tripDraft = .fresh
+                        screen = .newLedger
+                    },
+                    onTab: handleTab
+                )
             }
         case .finalBill:
             if let trip = store.trip(id: selectedTripID) ?? store.trips.first {
@@ -1147,6 +1177,18 @@ struct BillBanditInkPrototypeView: View {
                     summary: store.summary(for: trip),
                     onBack: { screen = .settle },
                     onSeeAll: { screen = .liveLedger },
+                    onTab: handleTab
+                )
+                .onAppear {
+                    selectedTripID = trip.id
+                }
+            } else {
+                TripsEmptyInkScreen(
+                    onStart: {
+                        editingTripID = nil
+                        tripDraft = .fresh
+                        screen = .newLedger
+                    },
                     onTab: handleTab
                 )
             }
@@ -1173,6 +1215,18 @@ struct BillBanditInkPrototypeView: View {
                         }
                         return saved
                     }
+                )
+                .onAppear {
+                    selectedTripID = trip.id
+                }
+            } else {
+                TripsEmptyInkScreen(
+                    onStart: {
+                        editingTripID = nil
+                        tripDraft = .fresh
+                        screen = .newLedger
+                    },
+                    onTab: handleTab
                 )
             }
         case .addFriend:
@@ -1209,13 +1263,23 @@ struct BillBanditInkPrototypeView: View {
     private func handleTab(_ tab: InkBottomTab) {
         switch tab {
         case .ledger:
-            if selectedTripID == nil { selectedTripID = store.trips.first?.id }
-            screen = .liveLedger
+            if let trip = store.trip(id: selectedTripID) ?? store.trips.first {
+                selectedTripID = trip.id
+                screen = trip.status == .final ? .finalBill : .liveLedger
+            } else {
+                selectedTripID = nil
+                screen = .tripsEmpty
+            }
         case .trips:
             screen = .yourTrips
         case .settle:
-            if selectedTripID == nil { selectedTripID = store.trips.first?.id }
-            screen = .settle
+            if let trip = store.trip(id: selectedTripID) ?? store.trips.first {
+                selectedTripID = trip.id
+                screen = .settle
+            } else {
+                selectedTripID = nil
+                screen = .tripsEmpty
+            }
         case .profile:
             screen = .profile
         }
