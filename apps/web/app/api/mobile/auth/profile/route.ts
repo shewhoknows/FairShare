@@ -20,6 +20,7 @@ export async function PUT(req: NextRequest) {
       data: parsed.data,
       select: {
         id: true,
+        username: true,
         name: true,
         email: true,
         image: true,

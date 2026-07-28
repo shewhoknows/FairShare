@@ -1,5 +1,6 @@
 export function mobileUser(user: {
   id: string
+  username?: string | null
   name?: string | null
   email?: string | null
   image?: string | null
@@ -9,12 +10,14 @@ export function mobileUser(user: {
 }) {
   return {
     id: user.id,
+    username: user.username ?? null,
     name: user.name ?? null,
     email: user.email ?? null,
     image: user.image ?? null,
     phone: user.phone ?? null,
     preferredName: user.preferredName ?? null,
     upiID: user.upiID ?? null,
+    hasUsername: Boolean(user.username),
     isProfileComplete: Boolean((user.name ?? user.preferredName) && user.upiID),
   }
 }

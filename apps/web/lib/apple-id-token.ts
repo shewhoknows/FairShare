@@ -16,11 +16,13 @@ export async function verifyAppleIdentityToken(
     return { subject: mockSubject, email: process.env.MOBILE_AUTH_MOCK_APPLE_EMAIL }
   }
 
-  const audience =
+  const configuredAudience =
     process.env.APPLE_CLIENT_ID ??
     process.env.IOS_BUNDLE_ID ??
-    process.env.NEXT_PUBLIC_IOS_BUNDLE_ID ??
-    'com.esha.fareshare'
+    process.env.NEXT_PUBLIC_IOS_BUNDLE_ID
+  const audience = configuredAudience
+    ? configuredAudience.split(',').map((value) => value.trim()).filter(Boolean)
+    : ['com.billbandit.app', 'com.eshabhoon.fairshare', 'com.esha.fareshare']
 
   const { payload } = await jwtVerify(identityToken, appleJwks, {
     issuer: 'https://appleid.apple.com',

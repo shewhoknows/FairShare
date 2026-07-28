@@ -25,6 +25,7 @@ export async function GET(req: NextRequest) {
     where: { email: parsed.data.email },
     select: {
       id: true,
+      username: true,
       name: true,
       email: true,
       image: true,
