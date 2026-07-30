@@ -1,0 +1,5 @@
+agent=Deliver-01-12-primary
+ticket=01
+primary_paths=apps/web/prisma/schema.prisma,apps/web/prisma/migrations/20260730000000_shared_settle_up/,apps/web/lib/settlement/money/
+timestamp=2026-07-30T15:20:00+05:30
+status=complete

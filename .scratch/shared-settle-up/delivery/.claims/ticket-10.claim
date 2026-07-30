@@ -1,0 +1,5 @@
+agent=lane-C-ui-clients
+ticket=10
+paths=apps/ios/BillBanditApp/Sources/SettlementStore.swift,apps/ios/BillBanditApp/Sources/SettlementModels.swift,apps/ios/BillBanditApp/Sources/SettlementRealtimeClient.swift,apps/ios/BillBanditApp/Sources/APIClient.swift,apps/ios/BillBanditApp/Sources/MockBillBanditAPI.swift,apps/ios/BillBanditApp/Tests/SettlementStoreTests.swift,apps/ios/BillBandit.xcodeproj/project.pbxproj
+ts=2026-07-30T15:22:00+05:30
+status=complete

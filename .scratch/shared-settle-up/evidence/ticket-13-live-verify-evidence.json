@@ -1,0 +1,85 @@
+{
+  "verifiedAt": "2026-07-30T11:08:22.749Z",
+  "baseUrl": "http://127.0.0.1:3000",
+  "groupId": "cms7dfe9g0003hzvrlxskdt83",
+  "channelName": "private-group-cms7dfe9g0003hzvrlxskdt83-settle-up",
+  "prereq": {
+    "clientsSignedIn": true,
+    "groupVisible": "Ticket13-live-test"
+  },
+  "checks": {
+    "pusherEnvPresent": {
+      "server": true,
+      "public": true
+    },
+    "authorizationHttp": {
+      "userA": {
+        "status": 200,
+        "ok": true
+      },
+      "userB": {
+        "status": 200,
+        "ok": true
+      },
+      "userC": {
+        "status": 403,
+        "ok": false,
+        "error": "Forbidden"
+      }
+    },
+    "privacyHttp": {
+      "unauthorizedRejected": true,
+      "authorizedGranted": true
+    },
+    "realtimeAdvertised": {
+      "available": true
+    },
+    "pusherSubscribe": {
+      "ok": true,
+      "channel": "private-group-cms7dfe9g0003hzvrlxskdt83-settle-up"
+    },
+    "privacyLogic": {
+      "error": "Cannot find module '/Users/prateekranka/Cowork/FairShare/apps/web/lib/settlement/access/matrix' imported from /Users/prateekranka/Cowork/FairShare/apps/web/lib/settlement/outbox/auth.ts"
+    }
+  },
+  "latency": {
+    "commitAt": "2026-07-30T11:08:24.257Z",
+    "receivedAt": "2026-07-30T11:08:24.549Z",
+    "latencyMs": 292,
+    "sloMs": 3000,
+    "withinSlo": true,
+    "payloadKeys": [
+      "eventType",
+      "groupId",
+      "recordId",
+      "version"
+    ],
+    "payloadShapeOk": true,
+    "committedVersion": 9,
+    "eventVersion": 9,
+    "eventType": "setting_changed",
+    "recordIdPresent": true
+  },
+  "outage": {
+    "restDuringOutage": {
+      "status": 200,
+      "ok": true,
+      "versionAdvanced": true
+    },
+    "pollingRecovery": {
+      "polls": 1,
+      "recoveryMs": 10,
+      "versionObserved": true,
+      "mode": "incremental",
+      "withinPollingSlo": true
+    },
+    "recovery": {
+      "ok": true,
+      "latencyMs": 16,
+      "eventVersion": 11,
+      "withinSlo": true,
+      "restOk": true
+    }
+  },
+  "blockers": []
+}

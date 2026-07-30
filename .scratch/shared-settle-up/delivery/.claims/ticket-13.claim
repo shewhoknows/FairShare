@@ -1,0 +1,5 @@
+agent=lane-D-live-verify
+ticket=13
+paths=.scratch/shared-settle-up/evidence/ticket-13-live-verify-evidence.json,.scratch/shared-settle-up/delivery/13-verify-live-pusher-latency.md
+ts=2026-07-30T16:25:00+05:30
+status=blocked

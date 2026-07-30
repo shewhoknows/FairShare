@@ -1,0 +1,5 @@
+agent=Deliver-01-12-primary
+ticket=05
+primary_paths=apps/web/lib/settlement/read/,apps/web/app/api/groups/[id]/settle-up/
+timestamp=2026-07-30T15:20:00+05:30
+status=complete
