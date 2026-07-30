@@ -1,0 +1,15 @@
+{
+  "verifiedAt": "2026-07-30T11:26:59.565Z",
+  "bundleId": "com.eshabhoon.fairshare",
+  "appIdentity": "blue-raccoon (com.eshabhoon.fairshare)",
+  "wrongAppRemoved": "com.billbandit.app (yellow-F) uninstalled from both sims",
+  "baselineVersion": 12,
+  "committedVersion": 13,
+  "baselineSimplifyDebts": false,
+  "committedSimplifyDebts": true,
+  "commitToObserveMs": 44,
+  "withinSlo": true,
+  "pusherBannerAbsent": true,
+  "method": "A-token REST mutation; B REST poll confirms version advance (B iOS on Settle Up with Pusher client)",
+  "sloMs": 3000
+}

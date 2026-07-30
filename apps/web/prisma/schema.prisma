@@ -71,6 +71,10 @@ model User {
 
   sentTransactions     Transaction[] @relation("Sender")
   receivedTransactions Transaction[] @relation("Receiver")
+  settlementActions    Transaction[] @relation("SettlementActor")
+  groupParticipants    GroupParticipant[]
+  settlementReversals    SettlementReversal[]
+  settlementSettingAudits SettlementSettingAudit[]
 
   friendshipsInitiated Friendship[] @relation("FriendFrom")
   friendshipsReceived  Friendship[] @relation("FriendTo")
@@ -110,10 +114,22 @@ model Group {
   finalizedAt   DateTime?
   finalizedById String?
 
-  members      GroupMember[]
-  expenses     Expense[]
-  transactions Transaction[]
-  finalizedBy  User?         @relation("GroupFinalizedBy", fields: [finalizedById], references: [id], onDelete: SetNull)
+  simplifyDebts           Boolean   @default(true)
+  settlementVersion       Int       @default(0)
+  hadOpenTransfers        Boolean   @default(false)
+  settlementCompletedAt   DateTime?
+
+  members                  GroupMember[]
+  participants             GroupParticipant[]
+  expenses                 Expense[]
+  transactions             Transaction[]
+  settlementAllocations    SettlementAllocation[]
+  settlementReversals      SettlementReversal[]
+  settlementSettingAudits  SettlementSettingAudit[]
+  settlementVersionJournal SettlementVersionJournal[]
+  settlementOutbox         SettlementOutbox[]
+  idempotentOperations     IdempotentOperation[]
+  finalizedBy              User?         @relation("GroupFinalizedBy", fields: [finalizedById], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -154,6 +170,8 @@ model Expense {
   id          String   @id @default(cuid())
   description String
   amount      Float
+  amountMinorUnits BigInt?
+  currencyExponent Int?
   currency    String   @default("USD")
   date        DateTime @default(now())
   category    String   @default("general")
@@ -205,6 +223,8 @@ model ExpenseSplit {
   userId    String
 
   amount     Float // actual dollar amount this user owes
+  amountMinorUnits BigInt?
+  currencyExponent Int?
   percentage Float? // original percentage if PERCENTAGE split
   shares     Int? // original shares if SHARES split
   isPaid     Boolean @default(false)
@@ -221,19 +241,210 @@ model Transaction {
   senderId   String // person who paid
   receiverId String // person who received
   amount     Float
+  amountMinorUnits BigInt?
+  currencyExponent Int?
   currency   String  @default("USD")
   note       String?
 
   groupId String?
   group   Group?  @relation(fields: [groupId], references: [id])
 
+  payerParticipantId     String?
+  recipientParticipantId String?
+  actorUserId            String?
+  settlementMode         SettlementMode?
+  settlementGroupVersion Int?
+
   sender   User @relation("Sender", fields: [senderId], references: [id])
   receiver User @relation("Receiver", fields: [receiverId], references: [id])
+  payerParticipant     GroupParticipant? @relation("PayerParticipant", fields: [payerParticipantId], references: [id], onDelete: Restrict)
+  recipientParticipant GroupParticipant? @relation("RecipientParticipant", fields: [recipientParticipantId], references: [id], onDelete: Restrict)
+  actor                User? @relation("SettlementActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  allocation           SettlementAllocation?
+  reversal             SettlementReversal?
 
   createdAt DateTime @default(now())
 
   @@index([senderId])
   @@index([receiverId])
+  @@index([groupId])
+  @@index([payerParticipantId])
+  @@index([recipientParticipantId])
+}
+
+enum SettlementMode {
+  DIRECT
+  SIMPLIFIED
+}
+
+enum ParticipantStatus {
+  ACTIVE
+  DEPARTED
+}
+
+model CurrencyExponentRegistry {
+  id        String @id @default(cuid())
+  version   Int
+  code      String
+  exponent  Int
+  createdAt DateTime @default(now())
+
+  @@unique([version, code])
+  @@index([code])
+}
+
+model MoneyMigrationIssue {
+  id           String @id @default(cuid())
+  tableName    String
+  recordId     String
+  groupId      String?
+  currencyCode String?
+  reason       String
+  floatValue   String?
+  createdAt    DateTime @default(now())
+
+  @@index([groupId])
+  @@index([tableName, recordId])
+}
+
+model GroupParticipant {
+  id          String            @id @default(cuid())
+  groupId     String
+  userId      String
+  displayName String
+  status      ParticipantStatus @default(ACTIVE)
+  joinedAt    DateTime          @default(now())
+  departedAt  DateTime?
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  payerTransactions     Transaction[] @relation("PayerParticipant")
+  recipientTransactions Transaction[] @relation("RecipientParticipant")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@unique([groupId, userId])
+  @@index([groupId])
+  @@index([userId])
+}
+
+model SettlementAllocation {
+  id                 String         @id @default(cuid())
+  groupId            String
+  transactionId      String         @unique
+  settlementVersion  Int
+  mode               SettlementMode
+  algorithmVersion   Int            @default(1)
+  currencyCode       String
+  currencyExponent   Int
+  amountMinorUnits   BigInt
+  createdAt          DateTime       @default(now())
+
+  group       Group                      @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  transaction Transaction                @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  paths       SettlementAllocationPath[]
+
+  @@index([groupId])
+}
+
+model SettlementAllocationPath {
+  id                       String @id @default(cuid())
+  allocationId             String
+  sequence                 Int
+  flowMinorUnits           BigInt
+  obligationComponentKey   String
+  payerParticipantId       String
+  recipientParticipantId   String
+
+  allocation SettlementAllocation @relation(fields: [allocationId], references: [id], onDelete: Restrict)
+
+  @@index([allocationId])
+}
+
+model SettlementReversal {
+  id            String   @id @default(cuid())
+  groupId       String
+  transactionId String   @unique
+  actorUserId   String?
+  createdAt     DateTime @default(now())
+
+  group       Group       @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  transaction Transaction @relation(fields: [transactionId], references: [id], onDelete: Restrict)
+  actor       User?       @relation(fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([groupId])
+}
+
+model SettlementSettingAudit {
+  id            String   @id @default(cuid())
+  groupId       String
+  actorUserId   String
+  simplifyDebts Boolean
+  createdAt     DateTime @default(now())
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Restrict)
+  actor User  @relation(fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([groupId, createdAt])
+}
+
+model IdempotentOperation {
+  id             String   @id @default(cuid())
+  groupId        String
+  operationKey   String
+  requestHash    String
+  resultVersion  Int
+  resultRecordId String?
+  createdAt      DateTime @default(now())
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Restrict)
+
+  @@unique([groupId, operationKey])
+  @@index([groupId])
+}
+
+model SettlementVersionJournal {
+  id        String   @id @default(cuid())
+  groupId   String
+  version   Int
+  recordId  String?
+  eventType String
+  createdAt DateTime @default(now())
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Restrict)
+
+  @@unique([groupId, version])
+  @@index([groupId, version])
+}
+
+enum SettlementOutboxState {
+  PENDING
+  LEASED
+  PUBLISHED
+  FAILED
+}
+
+model SettlementOutbox {
+  id            String                @id @default(cuid())
+  groupId       String
+  recordId      String
+  eventType     String
+  version       Int
+  state         SettlementOutboxState @default(PENDING)
+  attemptCount  Int                   @default(0)
+  nextAttemptAt DateTime              @default(now())
+  leaseOwner    String?
+  leaseExpiresAt DateTime?
+  publishedAt   DateTime?
+  failureCode   String?
+  createdAt     DateTime              @default(now())
+
+  group Group @relation(fields: [groupId], references: [id], onDelete: Restrict)
+
+  @@unique([groupId, version])
+  @@index([state, nextAttemptAt])
   @@index([groupId])
 }
 

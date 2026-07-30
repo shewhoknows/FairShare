@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { createGroupSchema } from '@/lib/validations'
 import { requireMobileSession } from '@/lib/mobile-auth'
 import { mobileGroup } from '@/lib/mobile-dto'
+import { ensureParticipantsForGroup } from '@/lib/settlement/participants/service'
 
 export async function GET(req: NextRequest) {
   const { session, response } = await requireMobileSession(req)
@@ -52,6 +53,8 @@ export async function POST(req: NextRequest) {
         _count: { select: { expenses: { where: { isDeleted: false } } } },
       },
     })
+
+    await ensureParticipantsForGroup(group.id)
 
     await prisma.activityLog.create({
       data: {

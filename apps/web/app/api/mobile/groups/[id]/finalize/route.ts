@@ -3,6 +3,7 @@ import { prisma } from '@/lib/prisma'
 import { requireMobileSession } from '@/lib/mobile-auth'
 import { mobileGroup } from '@/lib/mobile-dto'
 import { getGroupNetBalances, getSimplifiedDebts } from '@/lib/balance-calculator'
+import { onGroupLifecycleMutation } from '@/lib/settlement/version/sources'
 
 async function getGroupWithLedger(groupId: string) {
   return prisma.group.findUnique({
@@ -73,6 +74,8 @@ export async function POST(
       finalizedById: session.user.id,
     },
   })
+
+  await onGroupLifecycleMutation(params.id, params.id, 'group_finalized')
 
   const group = await getGroupWithLedger(params.id)
   if (!group) return NextResponse.json({ error: 'Group not found' }, { status: 404 })

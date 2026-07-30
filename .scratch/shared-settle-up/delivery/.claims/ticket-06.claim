@@ -1,0 +1,5 @@
+agent=Deliver-01-12-primary
+ticket=06
+primary_paths=apps/web/lib/settlement/commands/settle.ts,apps/web/lib/settlement/commands/reverse.ts,apps/web/lib/settlement/commands/setting.ts,apps/web/app/api/groups/[id]/settlements/,apps/web/app/api/groups/[id]/settlement-settings/
+timestamp=2026-07-30T15:20:00+05:30
+status=complete

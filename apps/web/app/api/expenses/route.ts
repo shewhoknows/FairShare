@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { createExpenseSchema } from '@/lib/validations'
 import { roundAmount, formatCurrency } from '@/lib/utils'
+import { dualWriteExpenseAmount, onGroupExpenseMutation } from '@/lib/settlement/version/sources'
 
 export async function GET(req: NextRequest) {
   const session = await getServerSession(authOptions)
@@ -101,10 +102,14 @@ export async function POST(req: NextRequest) {
       )
     }
 
+    const canonical = await dualWriteExpenseAmount(roundAmount(data.amount), data.currency)
+
     const expense = await prisma.expense.create({
       data: {
         description: data.description,
         amount: roundAmount(data.amount),
+        amountMinorUnits: canonical?.amountMinorUnits,
+        currencyExponent: canonical?.currencyExponent,
         currency: data.currency,
         date: new Date(data.date),
         category: data.category,
@@ -115,11 +120,16 @@ export async function POST(req: NextRequest) {
         isRecurring: data.isRecurring,
         recurringInterval: data.recurringInterval,
         splits: {
-          create: data.splits.map((s) => ({
-            userId: s.userId,
-            amount: roundAmount(s.amount),
-            percentage: s.percentage,
-            shares: s.shares,
+          create: await Promise.all(data.splits.map(async (s) => {
+            const splitCanonical = await dualWriteExpenseAmount(roundAmount(s.amount), data.currency)
+            return {
+              userId: s.userId,
+              amount: roundAmount(s.amount),
+              amountMinorUnits: splitCanonical?.amountMinorUnits,
+              currencyExponent: splitCanonical?.currencyExponent,
+              percentage: s.percentage,
+              shares: s.shares,
+            }
           })),
         },
       },
@@ -129,6 +139,10 @@ export async function POST(req: NextRequest) {
         group: { select: { id: true, name: true } },
       },
     })
+
+    if (data.groupId) {
+      await onGroupExpenseMutation(data.groupId, expense.id, 'expense_created')
+    }
 
     await prisma.activityLog.create({
       data: {

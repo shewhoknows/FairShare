@@ -9,7 +9,8 @@ const nextConfig = {
     ],
   },
   experimental: {
-    serverComponentsExternalPackages: ['@prisma/client', 'bcryptjs'],
+    instrumentationHook: true,
+    serverComponentsExternalPackages: ['@prisma/client', 'bcryptjs', 'pusher'],
   },
 }
 

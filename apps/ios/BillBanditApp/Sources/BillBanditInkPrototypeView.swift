@@ -1098,29 +1098,46 @@ struct BillBanditInkPrototypeView: View {
             }
         case .settle:
             if let trip = store.trip(id: selectedTripID) ?? store.trips.first {
-                SettleInkScreen(
-                    trips: store.trips,
-                    trip: trip,
-                    settlements: store.settlements(for: trip),
-                    currentUserID: store.currentUserID,
-                    onSelectTrip: { selectedTrip in
-                        selectedTripID = selectedTrip.id
-                    },
-                    onRecord: { settlement in
-                        selectedTripID = trip.id
-                        recordPaymentSheet = RecordPaymentSheetState(tripID: trip.id, settlement: settlement)
-                    },
-                    onRefresh: {
-                        Task {
+                if store.isRemoteBacked, let apiClient {
+                    SharedSettleUpInkScreen(
+                        trips: store.trips,
+                        trip: trip,
+                        apiClient: apiClient,
+                        currentUserID: store.currentUserID,
+                        currentUserName: store.currentUserName,
+                        onSelectTrip: { selectedTrip in
+                            selectedTripID = selectedTrip.id
+                        },
+                        onTab: handleTab,
+                        onSettled: {
                             await store.reloadTrips()
                         }
-                    },
-                    onSettings: {
-                        selectedTripID = trip.id
-                        settlementSettingsSheet = SettlementSettingsSheetState(tripID: trip.id)
-                    },
-                    onTab: handleTab
-                )
+                    )
+                } else {
+                    SettleInkScreen(
+                        trips: store.trips,
+                        trip: trip,
+                        settlements: store.settlements(for: trip),
+                        currentUserID: store.currentUserID,
+                        onSelectTrip: { selectedTrip in
+                            selectedTripID = selectedTrip.id
+                        },
+                        onRecord: { settlement in
+                            selectedTripID = trip.id
+                            recordPaymentSheet = RecordPaymentSheetState(tripID: trip.id, settlement: settlement)
+                        },
+                        onRefresh: {
+                            Task {
+                                await store.reloadTrips()
+                            }
+                        },
+                        onSettings: {
+                            selectedTripID = trip.id
+                            settlementSettingsSheet = SettlementSettingsSheetState(tripID: trip.id)
+                        },
+                        onTab: handleTab
+                    )
+                }
             } else {
                 TripsEmptyInkScreen(
                     onStart: {
@@ -4344,6 +4361,392 @@ private struct InkInlineError: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Color(red: 1.0, green: 0.88, blue: 0.84), in: RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
+}
+
+private struct SharedSettleUpInkScreen: View {
+    let trips: [InkTrip]
+    let trip: InkTrip
+    let apiClient: APIClient
+    let currentUserID: String
+    let currentUserName: String
+    let onSelectTrip: (InkTrip) -> Void
+    let onTab: (InkBottomTab) -> Void
+    let onSettled: () async -> Void
+
+    @State private var store = SettlementStore()
+    @State private var confirmationTransfer: SettlementPlanTransferDTO?
+    @State private var confirmationNote = ""
+    @State private var explanationTransfer: SettlementPlanTransferDTO?
+    @State private var settledExpanded = false
+    @State private var isSubmitting = false
+    @State private var actionError: String?
+    @Environment(\.scenePhase) private var scenePhase
+
+    var body: some View {
+        InkAppShell(
+            title: "Settle Up",
+            rightIcon: "arrow.clockwise",
+            onRight: { Task { await store.refresh(forceWritesDisabled: true) } },
+            activeTab: .settle,
+            onTab: onTab,
+            contentSpacing: 14,
+            inlineTitleIcon: true,
+            topBarTopSpacing: 26
+        ) {
+            statusBanner
+            simplificationPanel
+            transferSections
+            settledSection
+        }
+        .task(id: trip.id) {
+            store.configure(apiClient: apiClient, groupId: trip.id, currentUserLabel: currentUserName)
+            store.setVisible(true)
+        }
+        .onDisappear {
+            store.setVisible(false)
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active {
+                Task { await store.refreshOnForeground() }
+            }
+        }
+        .sheet(item: $confirmationTransfer) { transfer in
+            settlementConfirmationSheet(transfer)
+        }
+        .sheet(item: $explanationTransfer) { transfer in
+            transferExplanationSheet(transfer)
+        }
+    }
+
+    @ViewBuilder
+    private var statusBanner: some View {
+        if store.isLoading, store.snapshot == nil {
+            InkReceipt {
+                ProgressView("Loading settlements…")
+                    .font(Ink.mono(12, weight: .medium))
+                    .foregroundStyle(Ink.Blue.ink)
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+            }
+        } else if store.isOffline, store.snapshot != nil {
+            settleBanner("Offline — showing cached balances. Writes disabled.")
+        } else if store.isUpdating {
+            settleBanner("Updating…")
+        } else if store.requiresReconfirmation {
+            settleBanner("Settlement changed. Confirm again.")
+        } else if store.snapshot?.lifecycle.isArchived == true {
+            settleBanner("Archived — read only.")
+        } else if store.snapshot?.realtime.available == false {
+            settleBanner("Realtime unavailable — refreshing every 10 seconds.")
+        } else if store.lastError != nil, store.snapshot == nil {
+            settleBanner("Could not load Settle Up.")
+        }
+    }
+
+    @ViewBuilder
+    private var simplificationPanel: some View {
+        if let snapshot = store.snapshot {
+            InkReceipt {
+                VStack(alignment: .leading, spacing: 12) {
+                    SettlementLedgerSelector(trips: trips, selectedTrip: trip, onSelect: onSelectTrip)
+                    DashedRule()
+                    Toggle(isOn: Binding(
+                        get: { snapshot.simplifyDebts },
+                        set: { newValue in
+                            Task {
+                                do {
+                                    try await store.updateSimplifyDebts(newValue)
+                                } catch {
+                                    actionError = error.localizedDescription
+                                }
+                            }
+                        }
+                    )) {
+                        Text("Simplify debts")
+                            .font(Ink.mono(13, weight: .semibold))
+                            .foregroundStyle(Ink.Blue.ink)
+                    }
+                    .disabled(!store.writesEnabled || !snapshot.permissions.canChangeSetting)
+                    if let audit = snapshot.latestSettingAudit {
+                        Text("Last changed by \(audit.actorName ?? "Unknown member") · \(settleFormattedDate(audit.createdAt))")
+                            .font(Ink.mono(10, weight: .medium))
+                            .foregroundStyle(Ink.Blue.inkSoft)
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var transferSections: some View {
+        if let snapshot = store.snapshot, snapshot.plan.isEmpty {
+            InkReceipt {
+                VStack(spacing: 8) {
+                    Text("Everyone is settled")
+                        .font(Ink.serif(24))
+                        .foregroundStyle(Ink.Blue.ink)
+                    if let completedAt = snapshot.settlementCompletedAt {
+                        Text(settleFormattedDate(completedAt))
+                            .font(Ink.mono(11, weight: .medium))
+                            .foregroundStyle(Ink.Blue.inkSoft)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 20)
+            }
+        } else {
+            let yours = store.yourTransfers()
+            let everyone = store.everyoneTransfers()
+            if yours.isEmpty == false {
+                sharedTransferSection(title: "Your transfers", transfers: yours)
+            }
+            if everyone.isEmpty == false {
+                sharedTransferSection(title: "Everyone", transfers: everyone, showSettle: false)
+            }
+        }
+    }
+
+    private func sharedTransferSection(title: String, transfers: [SettlementPlanTransferDTO], showSettle: Bool = true) -> some View {
+        InkReceipt {
+            VStack(alignment: .leading, spacing: 10) {
+                Text(title.uppercased())
+                    .font(Ink.mono(10, weight: .heavy))
+                    .tracking(2)
+                    .foregroundStyle(Ink.Blue.inkSoft)
+                ForEach(transfers) { transfer in
+                    VStack(alignment: .leading, spacing: 8) {
+                        SettlementRow(
+                            from: transfer.payerName,
+                            to: transfer.recipientName,
+                            amount: "₹\(transfer.amount)",
+                            highlighted: false
+                        )
+                        HStack(spacing: 10) {
+                            Button("Details") {
+                                explanationTransfer = transfer
+                                Task { await store.loadExplanation(for: transfer) }
+                            }
+                            .font(Ink.mono(11, weight: .semibold))
+                            .foregroundStyle(Ink.Blue.cobalt)
+                            if showSettle, store.canSettle(transfer), store.writesEnabled {
+                                Button("Settle") {
+                                    confirmationNote = ""
+                                    actionError = nil
+                                    confirmationTransfer = transfer
+                                }
+                                .font(Ink.mono(11, weight: .heavy))
+                                .foregroundStyle(Ink.Blue.ink)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var settledSection: some View {
+        if let snapshot = store.snapshot, snapshot.permissions.canReadHistory {
+            InkReceipt {
+                VStack(alignment: .leading, spacing: 10) {
+                    Button {
+                        withAnimation { settledExpanded.toggle() }
+                    } label: {
+                        HStack {
+                            Text("SETTLED")
+                                .font(Ink.mono(10, weight: .heavy))
+                                .tracking(2)
+                            Spacer()
+                            Image(systemName: settledExpanded ? "chevron.up" : "chevron.down")
+                                .font(.system(size: 11, weight: .bold))
+                        }
+                        .foregroundStyle(Ink.Blue.inkSoft)
+                    }
+                    .buttonStyle(.plain)
+                    if settledExpanded {
+                        if snapshot.settled.items.isEmpty {
+                            Text("No settlements yet.")
+                                .font(Ink.mono(11, weight: .medium))
+                                .foregroundStyle(Ink.Blue.inkSoft)
+                        } else {
+                            ForEach(snapshot.settled.items) { item in
+                                VStack(alignment: .leading, spacing: 4) {
+                                    Text(settledSummary(item))
+                                        .font(Ink.mono(12, weight: .semibold))
+                                        .foregroundStyle(Ink.Blue.ink)
+                                    Text("\(item.actorName ?? "Unknown member") · \(settleFormattedDate(item.createdAt))")
+                                        .font(Ink.mono(10, weight: .medium))
+                                        .foregroundStyle(Ink.Blue.inkSoft)
+                                    if item.type == "settlement", store.writesEnabled {
+                                        Button("Reverse") {
+                                            Task {
+                                                do {
+                                                    try await store.reverse(settlementId: item.id)
+                                                    await onSettled()
+                                                } catch {
+                                                    actionError = error.localizedDescription
+                                                }
+                                            }
+                                        }
+                                        .font(Ink.mono(10, weight: .heavy))
+                                        .foregroundStyle(Ink.Blue.cobalt)
+                                    }
+                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.vertical, 4)
+                            }
+                            if snapshot.settled.nextCursor != nil {
+                                Button("Load more") {
+                                    Task { await store.loadMoreHistory() }
+                                }
+                                .font(Ink.mono(11, weight: .semibold))
+                                .foregroundStyle(Ink.Blue.cobalt)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private func settlementConfirmationSheet(_ transfer: SettlementPlanTransferDTO) -> some View {
+        let expectedVersion = store.snapshot?.version ?? 0
+        return NavigationStack {
+            ZStack {
+                Ink.Blue.blue.ignoresSafeArea()
+                InkReceipt(topScallop: true, bottomScallop: true, padding: 18) {
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("Confirm settlement")
+                            .font(Ink.mono(14, weight: .heavy))
+                        Text("\(transfer.payerName) pays \(transfer.recipientName)")
+                            .font(Ink.mono(12, weight: .semibold))
+                        Text("₹\(transfer.amount)")
+                            .font(Ink.serif(28))
+                        Text("The server records an immutable date and time when you confirm.")
+                            .font(Ink.mono(10, weight: .medium))
+                            .foregroundStyle(Ink.Blue.inkSoft)
+                        ReceiptTextField(
+                            label: "Note (optional, group-visible)",
+                            value: $confirmationNote,
+                            keyboardType: .default,
+                            autocapitalization: .sentences,
+                            submitLabel: .done,
+                            identifier: "settleUp.note"
+                        )
+                        if let actionError {
+                            Text(actionError)
+                                .font(Ink.mono(11, weight: .medium))
+                                .foregroundStyle(Color(red: 0.66, green: 0.12, blue: 0.20))
+                        }
+                        Button {
+                            Task {
+                                isSubmitting = true
+                                defer { isSubmitting = false }
+                                do {
+                                    try await store.settle(
+                                        transfer: transfer,
+                                        note: confirmationNote,
+                                        expectedVersion: expectedVersion
+                                    )
+                                    confirmationTransfer = nil
+                                    await onSettled()
+                                } catch {
+                                    actionError = error.localizedDescription
+                                }
+                            }
+                        } label: {
+                            Text(isSubmitting ? "Saving…" : "Confirm exact amount")
+                                .font(Ink.mono(13, weight: .heavy))
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(Ink.Blue.cobalt, in: RoundedRectangle(cornerRadius: 8))
+                                .foregroundStyle(Ink.Blue.cream)
+                        }
+                        .disabled(isSubmitting || !store.writesEnabled || store.requiresReconfirmation)
+                    }
+                    .foregroundStyle(Ink.Blue.ink)
+                }
+                .padding(.horizontal, 18)
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { confirmationTransfer = nil }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func transferExplanationSheet(_ transfer: SettlementPlanTransferDTO) -> some View {
+        NavigationStack {
+            ZStack {
+                Ink.Blue.blue.ignoresSafeArea()
+                InkReceipt(padding: 18) {
+                    VStack(alignment: .leading, spacing: 10) {
+                        Text("Transfer details")
+                            .font(Ink.mono(14, weight: .heavy))
+                        Text("\(transfer.payerName) → \(transfer.recipientName)")
+                            .font(Ink.mono(12, weight: .semibold))
+                        if let explanation = store.explanation {
+                            if let expenses = explanation.directExpenses {
+                                ForEach(expenses) { expense in
+                                    Text("\(expense.description): \(expense.amount)")
+                                        .font(Ink.mono(11, weight: .medium))
+                                }
+                            }
+                            if let paths = explanation.simplifiedPaths {
+                                ForEach(paths) { path in
+                                    Text("\(path.path): \(path.amount)")
+                                        .font(Ink.mono(11, weight: .medium))
+                                }
+                            }
+                        } else if store.explanationError != nil {
+                            Text("Could not load transfer details.")
+                                .font(Ink.mono(11, weight: .medium))
+                                .foregroundStyle(Ink.Blue.inkSoft)
+                        } else {
+                            ProgressView()
+                        }
+                    }
+                    .foregroundStyle(Ink.Blue.ink)
+                }
+                .padding(.horizontal, 18)
+            }
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Done") { explanationTransfer = nil }
+                }
+            }
+        }
+        .presentationDetents([.medium])
+    }
+
+    private func settleBanner(_ text: String) -> some View {
+        InkReceipt {
+            Text(text)
+                .font(Ink.mono(11, weight: .medium))
+                .foregroundStyle(Ink.Blue.ink)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private func settledSummary(_ item: SettlementHistoryItemDTO) -> String {
+        switch item.type {
+        case "reversal":
+            return "Reversal"
+        default:
+            return "\(item.payerName ?? "?") paid \(item.recipientName ?? "?") · \(item.amount ?? "") \(item.currencyCode ?? "")"
+        }
+    }
+}
+
+private func settleFormattedDate(_ iso: String) -> String {
+    let formatter = ISO8601DateFormatter()
+    formatter.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+    if let date = formatter.date(from: iso) ?? ISO8601DateFormatter().date(from: iso) {
+        return date.formatted(date: .abbreviated, time: .shortened)
+    }
+    return iso
 }
 
 private func rupees(_ amount: Double) -> String {

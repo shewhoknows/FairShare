@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma'
 import { addMemberSchema } from '@/lib/validations'
 import { requireMobileSession } from '@/lib/mobile-auth'
 import { mobileMember } from '@/lib/mobile-dto'
+import { onMembershipMutation } from '@/lib/settlement/version/sources'
+import { ensureParticipantsForGroup } from '@/lib/settlement/participants/service'
 
 export async function POST(
   req: NextRequest,
@@ -45,6 +47,9 @@ export async function POST(
     data: { groupId: params.id, userId: userToAdd.id, role: 'MEMBER' },
     include: { user: { select: { id: true, name: true, image: true, email: true } } },
   })
+
+  await ensureParticipantsForGroup(params.id)
+  await onMembershipMutation(params.id, member.id)
 
   await prisma.activityLog.create({
     data: {

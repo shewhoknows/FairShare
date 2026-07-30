@@ -46,6 +46,8 @@ enum BillBanditLog {
             return "unauthorized"
         case APIError.server:
             return "server_error"
+        case APIError.structured(let code, _, _):
+            return "structured_\(code)"
         case let urlError as URLError:
             return "url_error_\(urlError.code.rawValue)"
         case let decodingError as DecodingError:
@@ -112,6 +114,7 @@ enum APIError: LocalizedError {
     case invalidResponse
     case unauthorized
     case server(String)
+    case structured(code: String, status: Int, body: Data?)
 
     var errorDescription: String? {
         switch self {
@@ -119,7 +122,14 @@ enum APIError: LocalizedError {
         case .invalidResponse: "Invalid server response"
         case .unauthorized: "Your session expired. Please sign in again."
         case .server(let message): message
+        case .structured(let code, _, _): code
         }
+    }
+
+    var structuredCode: String? {
+        if case .structured(let code, _, _) = self { return code }
+        if case .server(let message) = self { return message }
+        return nil
     }
 }
 
@@ -136,16 +146,32 @@ final class APIClient: Sendable {
         self.tokenProvider = tokenProvider
     }
 
+    func authorizationToken() -> String? {
+        tokenProvider()
+    }
+
     func get<Response: Decodable>(_ path: String) async throws -> Response {
         try await request(path, method: "GET", body: Optional<EmptyBody>.none)
     }
 
-    func post<Body: Encodable, Response: Decodable>(_ path: String, body: Body) async throws -> Response {
-        try await request(path, method: "POST", body: body)
-    }
-
     func put<Body: Encodable, Response: Decodable>(_ path: String, body: Body) async throws -> Response {
         try await request(path, method: "PUT", body: body)
+    }
+
+    func patch<Body: Encodable, Response: Decodable>(
+        _ path: String,
+        body: Body,
+        idempotencyKey: String? = nil
+    ) async throws -> Response {
+        try await request(path, method: "PATCH", body: body, idempotencyKey: idempotencyKey)
+    }
+
+    func post<Body: Encodable, Response: Decodable>(
+        _ path: String,
+        body: Body,
+        idempotencyKey: String? = nil
+    ) async throws -> Response {
+        try await request(path, method: "POST", body: body, idempotencyKey: idempotencyKey)
     }
 
     func delete<Response: Decodable>(_ path: String) async throws -> Response {
@@ -155,7 +181,8 @@ final class APIClient: Sendable {
     private func request<Body: Encodable, Response: Decodable>(
         _ path: String,
         method: String,
-        body: Body?
+        body: Body?,
+        idempotencyKey: String? = nil
     ) async throws -> Response {
         let sanitizedPath = BillBanditLog.sanitizedPath(path)
         let startedAt = Date()
@@ -207,6 +234,9 @@ final class APIClient: Sendable {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = encodedBody
         }
+        if let idempotencyKey {
+            request.setValue(idempotencyKey, forHTTPHeaderField: "Idempotency-Key")
+        }
 
         let data: Data
         let response: URLResponse
@@ -233,7 +263,7 @@ final class APIClient: Sendable {
         if http.statusCode == 401 { throw APIError.unauthorized }
         if !(200..<300).contains(http.statusCode) {
             if let error = try? JSONDecoder.billBandit.decode(ErrorResponse.self, from: data) {
-                throw APIError.server(error.error)
+                throw APIError.structured(code: error.error, status: http.statusCode, body: data)
             }
             throw APIError.server("Request failed with status \(http.statusCode)")
         }
@@ -264,6 +294,65 @@ final class APIClient: Sendable {
 
 private struct ErrorResponse: Decodable {
     let error: String
+}
+
+extension APIClient {
+    func fetchSettleUp(groupId: String, afterVersion: Int?) async throws -> SettlementSnapshotDTO {
+        var path = "/api/groups/\(groupId)/settle-up"
+        if let afterVersion, afterVersion > 0 {
+            path += "?afterVersion=\(afterVersion)"
+        }
+        do {
+            return try await get(path)
+        } catch let APIError.structured(code, status, body) where code == "VERSION_AHEAD" && status == 409 {
+            if let body,
+               let conflict = try? JSONDecoder.billBandit.decode(SettleUpVersionAheadResponse.self, from: body),
+               let snapshot = conflict.snapshot {
+                return snapshot
+            }
+            throw SettlementClientError.versionConflict
+        } catch let error as APIError {
+            throw error
+        }
+    }
+
+    func postSettlementMutation(
+        path: String,
+        body: some Encodable,
+        idempotencyKey: String
+    ) async throws -> SettlementMutationResponseDTO {
+        do {
+            return try await post(path, body: body, idempotencyKey: idempotencyKey)
+        } catch let APIError.structured(code, _, body) where code == "SETTLEMENT_VERSION_CONFLICT" || code == "TRANSFER_MISMATCH" {
+            if let body,
+               let conflict = try? JSONDecoder.billBandit.decode(SettlementConflictResponse.self, from: body),
+               let state = conflict.state {
+                throw SettlementMutationConflictError(state: state)
+            }
+            throw SettlementClientError.versionConflict
+        } catch let error as APIError {
+            throw error
+        }
+    }
+
+    func patchSettlementMutation(
+        path: String,
+        body: some Encodable,
+        idempotencyKey: String
+    ) async throws -> SettlementMutationResponseDTO {
+        do {
+            return try await patch(path, body: body, idempotencyKey: idempotencyKey)
+        } catch let APIError.structured(code, _, body) where code == "SETTLEMENT_VERSION_CONFLICT" {
+            if let body,
+               let conflict = try? JSONDecoder.billBandit.decode(SettlementConflictResponse.self, from: body),
+               let state = conflict.state {
+                throw SettlementMutationConflictError(state: state)
+            }
+            throw SettlementClientError.versionConflict
+        } catch let error as APIError {
+            throw error
+        }
+    }
 }
 
 extension JSONDecoder {

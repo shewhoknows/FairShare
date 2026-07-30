@@ -4,6 +4,10 @@
 <dict>
 	<key>API_BASE_URL</key>
 	<string>$(API_BASE_URL)</string>
+	<key>PUSHER_CLUSTER</key>
+	<string>$(PUSHER_CLUSTER)</string>
+	<key>PUSHER_KEY</key>
+	<string>$(PUSHER_KEY)</string>
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>

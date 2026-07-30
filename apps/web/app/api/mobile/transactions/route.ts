@@ -3,6 +3,9 @@ import { prisma } from '@/lib/prisma'
 import { createTransactionSchema } from '@/lib/validations'
 import { requireMobileSession } from '@/lib/mobile-auth'
 import { formatCurrency } from '@/lib/utils'
+import { adaptLegacyGroupSettlement } from '@/lib/settlement/legacy/adapter'
+import { SettlementCommandError } from '@/lib/settlement/commands/core'
+import { onSettlementCommandCommitted } from '@/lib/settlement/version/sources'
 
 export async function POST(req: NextRequest) {
   const { session, response } = await requireMobileSession(req)
@@ -42,6 +45,51 @@ export async function POST(req: NextRequest) {
       })
       if (memberships.length !== requiredMemberIds.size) {
         return NextResponse.json({ error: 'Both settlement parties must belong to the group' }, { status: 403 })
+      }
+    }
+
+    if (groupId) {
+      try {
+        const result = await adaptLegacyGroupSettlement({
+          groupId,
+          userId: session.user.id,
+          senderId,
+          receiverId,
+          amount,
+          currency: currency ?? 'INR',
+          note,
+          route: '/api/mobile/transactions',
+        })
+        await onSettlementCommandCommitted()
+        const transaction = await prisma.transaction.findUnique({
+          where: { id: result.transactionId },
+          include: {
+            sender: { select: { id: true, name: true, image: true, email: true } },
+            receiver: { select: { id: true, name: true, image: true, email: true } },
+            group: { select: { id: true, name: true } },
+          },
+        })
+        if (!transaction) {
+          return NextResponse.json({ error: 'Transaction not found' }, { status: 404 })
+        }
+        return NextResponse.json({
+          transaction: {
+            id: transaction.id,
+            amount: transaction.amount,
+            currency: transaction.currency,
+            note: transaction.note,
+            group: transaction.group,
+            sender: transaction.sender,
+            receiver: transaction.receiver,
+            createdAt: transaction.createdAt.toISOString(),
+          },
+          settlement: result,
+        }, { status: 201 })
+      } catch (error) {
+        if (error instanceof SettlementCommandError) {
+          return NextResponse.json({ error: error.code, ...error.details }, { status: error.status })
+        }
+        throw error
       }
     }
 

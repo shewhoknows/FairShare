@@ -186,4 +186,9 @@ final class BillBanditTests: XCTestCase {
         XCTAssertEqual(summary.userShare, 100, accuracy: 0.01)
         XCTAssertEqual(summary.userNet, 0, accuracy: 0.01)
     }
+
+    func testSettlementAmountMinorUnitConversion() {
+        XCTAssertEqual("10.50".paddingMinorUnits(exponent: 2), "1050")
+        XCTAssertEqual("250".paddingMinorUnits(exponent: 0), "250")
+    }
 }

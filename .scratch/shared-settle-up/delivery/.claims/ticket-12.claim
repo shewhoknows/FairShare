@@ -1,0 +1,5 @@
+agent=lane-D-tests-contract
+ticket=12
+paths=.scratch/shared-settle-up/evidence/ticket-12-local-signoff.md,.scratch/shared-settle-up/delivery/12-verify-local-shared-settlement-contract.md,apps/web/tests/settlement/
+ts=2026-07-30T15:39:00+05:30
+status=complete

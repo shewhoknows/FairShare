@@ -1,0 +1,5 @@
+agent=Deliver-01-12-primary
+ticket=04
+primary_paths=apps/web/lib/settlement/commands/core.ts,apps/web/lib/settlement/access/
+timestamp=2026-07-30T15:20:00+05:30
+status=complete

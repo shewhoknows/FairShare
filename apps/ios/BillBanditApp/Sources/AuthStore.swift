@@ -45,6 +45,18 @@ final class AuthStore {
 
     func restoreSession() async {
         guard case .restoring = state else { return }
+        #if DEBUG
+        if let injected = Self.debugInjectedToken(), injected.isEmpty == false {
+            do {
+                try tokenStore.saveToken(injected)
+                token = injected
+                onTokenChanged?(injected)
+                BillBanditLog.auth("event=auth.restore.inject success=true")
+            } catch {
+                BillBanditLog.auth("event=auth.restore.inject failure error=\(BillBanditLog.sanitizedError(error))")
+            }
+        }
+        #endif
         token = tokenStore.loadToken()
         onTokenChanged?(token)
         BillBanditLog.auth("event=auth.restore.start token_present=\(BillBanditLog.bool(token != nil))")
@@ -206,6 +218,20 @@ final class AuthStore {
             "event=auth.session.applied token_saved=true profile_complete=\(BillBanditLog.bool(response.user.isProfileComplete == true))"
         )
     }
+
+    #if DEBUG
+    private static func debugInjectedToken() -> String? {
+        if let env = ProcessInfo.processInfo.environment["BILLBANDIT_INJECT_TOKEN"],
+           env.isEmpty == false {
+            return env
+        }
+        for argument in ProcessInfo.processInfo.arguments where argument.hasPrefix("--inject-token=") {
+            let value = String(argument.dropFirst("--inject-token=".count))
+            if value.isEmpty == false { return value }
+        }
+        return nil
+    }
+    #endif
 }
 
 private final class TokenBox: @unchecked Sendable {
