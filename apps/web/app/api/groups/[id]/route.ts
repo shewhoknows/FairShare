@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { z } from 'zod'
+import { onGroupLifecycleMutation } from '@/lib/settlement/version/sources'
 
 const updateGroupSchema = z.object({
   name: z.string().min(1).max(50).optional(),
@@ -109,6 +110,8 @@ export async function DELETE(
     where: { id: params.id },
     data: { isArchived: true },
   })
+
+  await onGroupLifecycleMutation(params.id, params.id, 'group_archived')
 
   return NextResponse.json({ success: true })
 }

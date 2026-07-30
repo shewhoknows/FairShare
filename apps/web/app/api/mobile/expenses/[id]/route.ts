@@ -4,6 +4,7 @@ import { createExpenseSchema } from '@/lib/validations'
 import { requireMobileSession } from '@/lib/mobile-auth'
 import { mobileExpense } from '@/lib/mobile-dto'
 import { formatCurrency, roundAmount } from '@/lib/utils'
+import { dualWriteExpenseAmount, onGroupExpenseMutation } from '@/lib/settlement/version/sources'
 
 async function findAccessibleExpense(id: string, userId: string) {
   const expense = await prisma.expense.findUnique({
@@ -46,11 +47,18 @@ export async function PUT(
 
   const existing = await prisma.expense.findUnique({
     where: { id: params.id, isDeleted: false },
-    select: { paidById: true },
+    select: {
+      paidById: true,
+      groupId: true,
+      group: { select: { finalizedAt: true } },
+    },
   })
   if (!existing) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   if (existing.paidById !== session.user.id) {
     return NextResponse.json({ error: 'Only the payer can edit an expense' }, { status: 403 })
+  }
+  if (existing.group?.finalizedAt) {
+    return NextResponse.json({ error: 'Group is finalized' }, { status: 409 })
   }
 
   try {
@@ -64,8 +72,12 @@ export async function PUT(
     if (data.groupId) {
       const membership = await prisma.groupMember.findUnique({
         where: { groupId_userId: { groupId: data.groupId, userId: session.user.id } },
+        include: { group: { select: { finalizedAt: true } } },
       })
       if (!membership) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+      if (membership.group.finalizedAt) {
+        return NextResponse.json({ error: 'Group is finalized' }, { status: 409 })
+      }
 
       const memberIds = (
         await prisma.groupMember.findMany({
@@ -92,12 +104,16 @@ export async function PUT(
       )
     }
 
+    const canonical = await dualWriteExpenseAmount(roundAmount(data.amount), data.currency)
+
     await prisma.expenseSplit.deleteMany({ where: { expenseId: params.id } })
     const updated = await prisma.expense.update({
       where: { id: params.id },
       data: {
         description: data.description,
         amount: roundAmount(data.amount),
+        amountMinorUnits: canonical?.amountMinorUnits,
+        currencyExponent: canonical?.currencyExponent,
         currency: data.currency,
         date: new Date(data.date),
         category: data.category,
@@ -106,11 +122,16 @@ export async function PUT(
         splitType: data.splitType,
         notes: data.notes,
         splits: {
-          create: data.splits.map((split) => ({
-            userId: split.userId,
-            amount: roundAmount(split.amount),
-            percentage: split.percentage,
-            shares: split.shares,
+          create: await Promise.all(data.splits.map(async (split) => {
+            const splitCanonical = await dualWriteExpenseAmount(roundAmount(split.amount), data.currency)
+            return {
+              userId: split.userId,
+              amount: roundAmount(split.amount),
+              amountMinorUnits: splitCanonical?.amountMinorUnits,
+              currencyExponent: splitCanonical?.currencyExponent,
+              percentage: split.percentage,
+              shares: split.shares,
+            }
           })),
         },
       },
@@ -120,6 +141,11 @@ export async function PUT(
         group: { select: { id: true, name: true } },
       },
     })
+
+    const groupId = existing.groupId ?? data.groupId
+    if (groupId) {
+      await onGroupExpenseMutation(groupId, params.id, 'expense_updated')
+    }
 
     await prisma.activityLog.create({
       data: {
@@ -146,14 +172,27 @@ export async function DELETE(
 
   const expense = await prisma.expense.findUnique({
     where: { id: params.id },
-    select: { paidById: true, description: true },
+    select: {
+      paidById: true,
+      description: true,
+      groupId: true,
+      group: { select: { finalizedAt: true } },
+    },
   })
   if (!expense) return NextResponse.json({ error: 'Not found' }, { status: 404 })
   if (expense.paidById !== session.user.id) {
     return NextResponse.json({ error: 'Only the payer can delete an expense' }, { status: 403 })
   }
+  if (expense.group?.finalizedAt) {
+    return NextResponse.json({ error: 'Group is finalized' }, { status: 409 })
+  }
 
   await prisma.expense.update({ where: { id: params.id }, data: { isDeleted: true } })
+
+  if (expense.groupId) {
+    await onGroupExpenseMutation(expense.groupId, params.id, 'expense_deleted')
+  }
+
   await prisma.activityLog.create({
     data: {
       userId: session.user.id,

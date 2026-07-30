@@ -2,6 +2,8 @@ import Foundation
 
 actor MockBillBanditAPI {
     static let shared = MockBillBanditAPI()
+    private static let openGroupStatus = "OPEN"
+    private static let finalizedGroupStatus = "FINALIZED"
 
     private let alice: UserDTO
     private let bob: UserDTO
@@ -14,6 +16,9 @@ actor MockBillBanditAPI {
     private var groups: [GroupDTO]
     private var expenses: [ExpenseDTO]
     private var transactions: [TransactionDTO] = []
+    private var settlementVersions: [String: Int] = [:]
+    private var settlementSimplifyDebts: [String: Bool] = [:]
+    private var settlementCompletedAt: [String: String?] = [:]
 
     private init() {
         let fixture = Self.loadFixture()
@@ -75,6 +80,9 @@ actor MockBillBanditAPI {
                 image: nil,
                 currency: group.currency,
                 category: group.category,
+                status: group.status ?? Self.openGroupStatus,
+                finalizedAt: group.finalizedAt,
+                finalizedById: group.finalizedById,
                 memberCount: members.count,
                 expenseCount: fixtureExpenses.filter { $0.groupId == group.id }.count,
                 members: members,
@@ -106,6 +114,13 @@ actor MockBillBanditAPI {
 
         case ("GET", "/api/mobile/auth/me"):
             value = UserResponse(user: currentUser)
+
+        case ("GET", let lookupPath) where lookupPath.hasPrefix("/api/mobile/users/lookup"):
+            let queryItems = URLComponents(string: lookupPath)?.queryItems ?? []
+            let email = queryItems.first(where: { $0.name == "email" })?.value ?? ""
+            let username = queryItems.first(where: { $0.name == "username" })?.value ?? ""
+            let foundUser = email.isEmpty ? user(username: username) : user(email: email)
+            value = UsernameLookupResponse(exists: foundUser != nil, user: foundUser)
 
         case ("POST", "/api/mobile/auth/otp/start"):
             let request = try decode(OTPStartRequest.self, from: body)
@@ -175,6 +190,7 @@ actor MockBillBanditAPI {
                 image: nil,
                 currency: request.currency,
                 category: request.category,
+                status: Self.openGroupStatus,
                 memberCount: 1,
                 expenseCount: 0,
                 members: [member],
@@ -185,15 +201,27 @@ actor MockBillBanditAPI {
 
         case ("POST", let groupMemberPath) where groupMemberPath.hasSuffix("/members"):
             let groupId = pathComponents(path).dropLast().last ?? ""
-            let request = try decode(AddMemberRequest.self, from: body)
-            guard let user = user(email: request.email) else {
-                throw APIError.server("No user found with that email address")
-            }
             guard let index = groups.firstIndex(where: { $0.id == groupId }) else {
                 throw APIError.server("Group not found")
             }
             guard groups[index].members.contains(where: { $0.userId == currentUser.id }) else {
                 throw APIError.server("Forbidden")
+            }
+            try ensureMutableGroup(groups[index])
+
+            let request = try decode(AddMemberRequest.self, from: body)
+            let user: UserDTO?
+            if let username = request.username?.trimmingCharacters(in: .whitespacesAndNewlines),
+               username.isEmpty == false {
+                user = self.user(username: username)
+            } else if let email = request.email?.trimmingCharacters(in: .whitespacesAndNewlines),
+                      email.isEmpty == false {
+                user = self.user(email: email)
+            } else {
+                user = nil
+            }
+            guard let user else {
+                throw APIError.server("No user found with that email address")
             }
             if groups[index].members.contains(where: { $0.userId == user.id }) {
                 throw APIError.server("User is already a member of this group")
@@ -207,12 +235,46 @@ actor MockBillBanditAPI {
                 image: group.image,
                 currency: group.currency,
                 category: group.category,
+                status: group.status,
+                finalizedAt: group.finalizedAt,
+                finalizedById: group.finalizedById,
                 memberCount: group.memberCount + 1,
                 expenseCount: group.expenseCount,
                 members: group.members + [member],
                 expenses: nil
             )
             value = MemberResponse(member: member)
+
+        case ("POST", let finalizePath) where finalizePath.hasPrefix("/api/mobile/groups/") && finalizePath.hasSuffix("/finalize"):
+            let groupId = pathComponents(finalizePath).dropLast().last ?? ""
+            guard let index = groups.firstIndex(where: { $0.id == groupId }) else {
+                throw APIError.server("Group not found")
+            }
+            let group = groups[index]
+            guard group.members.contains(where: { $0.userId == currentUser.id }) else {
+                throw APIError.server("Forbidden")
+            }
+            if group.isFinalized == false {
+                groups[index] = GroupDTO(
+                    id: group.id,
+                    name: group.name,
+                    description: group.description,
+                    image: group.image,
+                    currency: group.currency,
+                    category: group.category,
+                    status: Self.finalizedGroupStatus,
+                    finalizedAt: today,
+                    finalizedById: currentUser.id,
+                    memberCount: group.memberCount,
+                    expenseCount: group.expenseCount,
+                    members: group.members,
+                    expenses: nil
+                )
+            }
+            guard let finalizedGroup = detailedGroup(id: groupId) else {
+                throw APIError.server("Group not found")
+            }
+            value = GroupResponse(group: finalizedGroup, balances: balances(for: finalizedGroup))
 
         case ("GET", let groupPath) where groupPath.hasPrefix("/api/mobile/groups/"):
             let groupId = pathComponents(groupPath).last ?? ""
@@ -235,6 +297,8 @@ actor MockBillBanditAPI {
             guard expenses[index].paidById == currentUser.id else {
                 throw APIError.server("Only the payer can edit an expense")
             }
+            try ensureMutableGroup(id: expenses[index].groupId)
+            try ensureMutableGroup(id: request.groupId)
             try validateExpenseRequest(request)
             let expense = makeExpense(id: expenseId, from: request)
             expenses[index] = expense
@@ -248,6 +312,7 @@ actor MockBillBanditAPI {
             guard expenses[index].paidById == currentUser.id else {
                 throw APIError.server("Only the payer can delete an expense")
             }
+            try ensureMutableGroup(id: expenses[index].groupId)
             expenses.remove(at: index)
             value = SuccessResponse(success: true)
 
@@ -266,6 +331,32 @@ actor MockBillBanditAPI {
             )
             transactions.insert(transaction, at: 0)
             value = TransactionResponse(transaction: transaction)
+
+        case ("GET", let settlePath) where settlePath.hasPrefix("/api/groups/") && settlePath.hasSuffix("/settle-up"):
+            let groupId = pathComponents(settlePath).dropLast().last ?? ""
+            value = try settleUpSnapshot(groupId: groupId, afterVersion: nil)
+
+        case ("GET", let historyPath) where historyPath.contains("/settle-up/history"):
+            let parts = pathComponents(historyPath)
+            let groupId = parts[parts.count - 3]
+            value = try settleUpHistoryPage(groupId: groupId)
+
+        case ("POST", let settlementPath) where settlementPath.hasSuffix("/settlements"):
+            let groupId = pathComponents(settlementPath).dropLast().last ?? ""
+            let request = try decode(CreateSettlementRequest.self, from: body)
+            value = try postSettlement(groupId: groupId, request: request, idempotencyKey: "mock")
+
+        case ("POST", let reversalPath) where reversalPath.contains("/settlements/") && reversalPath.hasSuffix("/reversals"):
+            let parts = pathComponents(reversalPath)
+            let settlementId = parts[parts.count - 2]
+            let groupId = parts[parts.count - 4]
+            let request = try decode(CreateReversalRequest.self, from: body)
+            value = try postReversal(groupId: groupId, settlementId: settlementId, request: request)
+
+        case ("PATCH", let settingsPath) where settingsPath.hasSuffix("/settlement-settings"):
+            let groupId = pathComponents(settingsPath).dropLast().last ?? ""
+            let request = try decode(UpdateSettlementSettingsRequest.self, from: body)
+            value = try patchSettlementSettings(groupId: groupId, request: request)
 
         default:
             throw APIError.server("Mock API has no route for \(method) \(path)")
@@ -310,6 +401,9 @@ actor MockBillBanditAPI {
             image: group.image,
             currency: group.currency,
             category: group.category,
+            status: group.status,
+            finalizedAt: group.finalizedAt,
+            finalizedById: group.finalizedById,
             memberCount: group.members.count,
             expenseCount: groupExpenses.count,
             members: group.members,
@@ -331,6 +425,9 @@ actor MockBillBanditAPI {
             image: group.image,
             currency: group.currency,
             category: group.category,
+            status: group.status,
+            finalizedAt: group.finalizedAt,
+            finalizedById: group.finalizedById,
             memberCount: group.members.count,
             expenseCount: expenses.filter { $0.groupId == group.id }.count,
             members: group.members,
@@ -385,6 +482,203 @@ actor MockBillBanditAPI {
         GroupBalancesDTO(netBalances: [], simplifiedDebts: [])
     }
 
+    private func participantId(for userId: String) -> String {
+        "participant-\(userId)"
+    }
+
+    private func settlementVersion(for groupId: String) -> Int {
+        settlementVersions[groupId, default: 1]
+    }
+
+    private func bumpSettlementVersion(_ groupId: String) -> Int {
+        let next = settlementVersion(for: groupId) + 1
+        settlementVersions[groupId] = next
+        return next
+    }
+
+    private func settleUpSnapshot(groupId: String, afterVersion: Int?) throws -> SettlementSnapshotDTO {
+        guard let group = groups.first(where: { $0.id == groupId }),
+              group.members.contains(where: { $0.userId == currentUser.id }) else {
+            throw APIError.server("Forbidden")
+        }
+        let version = settlementVersion(for: groupId)
+        if let afterVersion, afterVersion > version {
+            throw APIError.structured(code: "VERSION_AHEAD", status: 409, body: nil)
+        }
+        if let afterVersion, afterVersion == version {
+            return baseSnapshot(group: group, mode: "no_change", version: version, plan: [], settled: SettlementSettledPageDTO(items: [], nextCursor: nil))
+        }
+        let plan = settlementPlan(for: group)
+        let settled = settlementHistory(for: groupId)
+        if plan.isEmpty {
+            settlementCompletedAt[groupId] = settlementCompletedAt[groupId] ?? today
+        }
+        return baseSnapshot(group: group, mode: "snapshot", version: version, plan: plan, settled: settled)
+    }
+
+    private func baseSnapshot(
+        group: GroupDTO,
+        mode: String,
+        version: Int,
+        plan: [SettlementPlanTransferDTO],
+        settled: SettlementSettledPageDTO
+    ) -> SettlementSnapshotDTO {
+        let isAdmin = group.members.first(where: { $0.userId == currentUser.id })?.role == "ADMIN"
+        return SettlementSnapshotDTO(
+            mode: mode,
+            version: version,
+            lifecycle: SettlementLifecycleDTO(isArchived: false, isFinalized: group.isFinalized),
+            simplifyDebts: settlementSimplifyDebts[group.id, default: true],
+            latestSettingAudit: nil,
+            settlementCompletedAt: plan.isEmpty ? settlementCompletedAt[group.id] ?? nil : nil,
+            permissions: SettlementPermissionsDTO(
+                canReadPlan: true,
+                canReadHistory: true,
+                canSettleOrReverse: true,
+                canChangeSetting: isAdmin,
+                canAuthorizeRealtime: true,
+                readScope: "full",
+                callerParticipantId: participantId(for: currentUser.id)
+            ),
+            realtime: SettlementRealtimeDTO(available: false),
+            plan: plan,
+            settled: settled,
+            reason: nil,
+            fromVersion: nil,
+            toVersion: nil,
+            envelopes: nil
+        )
+    }
+
+    private func settlementPlan(for group: GroupDTO) -> [SettlementPlanTransferDTO] {
+        let balanceDTO = balances(for: group)
+        return balanceDTO.simplifiedDebts.map { debt in
+            SettlementPlanTransferDTO(
+                planTransferId: "transfer-\(debt.fromId)-\(debt.toId)",
+                payerParticipantId: participantId(for: debt.fromId),
+                recipientParticipantId: participantId(for: debt.toId),
+                payerName: debt.fromName ?? "Someone",
+                recipientName: debt.toName ?? "Someone",
+                amount: String(format: "%.2f", debt.amount),
+                currencyCode: group.currency,
+                currencyExponent: 2,
+                mode: settlementSimplifyDebts[group.id, default: true] ? "simplified" : "direct"
+            )
+        }
+    }
+
+    private func settlementHistory(for groupId: String) -> SettlementSettledPageDTO {
+        let items = transactions
+            .filter { $0.group?.id == groupId }
+            .prefix(20)
+            .map { transaction in
+                SettlementHistoryItemDTO(
+                    id: transaction.id,
+                    type: "settlement",
+                    payerName: transaction.sender.displayName,
+                    recipientName: transaction.receiver.displayName,
+                    amount: String(format: "%.2f", transaction.amount),
+                    currencyCode: transaction.currency,
+                    note: transaction.note,
+                    actorName: currentUser.displayName,
+                    createdAt: transaction.createdAt,
+                    settlementId: nil
+                )
+            }
+        return SettlementSettledPageDTO(items: Array(items), nextCursor: nil)
+    }
+
+    private func settleUpHistoryPage(groupId: String) throws -> SettlementSettledPageDTO {
+        guard let group = groups.first(where: { $0.id == groupId }) else {
+            throw APIError.server("Group not found")
+        }
+        _ = group
+        return settlementHistory(for: groupId)
+    }
+
+    private func postSettlement(groupId: String, request: CreateSettlementRequest, idempotencyKey: String) throws -> SettlementMutationResponseDTO {
+        guard let group = groups.first(where: { $0.id == groupId }) else {
+            throw APIError.server("Group not found")
+        }
+        try ensureMutableGroup(group)
+        guard request.expectedVersion == settlementVersion(for: groupId) else {
+            throw APIError.structured(code: "SETTLEMENT_VERSION_CONFLICT", status: 409, body: nil)
+        }
+        let plan = settlementPlan(for: group)
+        guard plan.contains(where: { $0.planTransferId == request.planTransferId }) else {
+            throw APIError.server("TRANSFER_MISMATCH")
+        }
+        guard let payerUserId = Optional(request.payerParticipantId.replacingOccurrences(of: "participant-", with: "")),
+              payerUserId.isEmpty == false else {
+            throw APIError.server("Invalid payer")
+        }
+        let recipientUserId = request.recipientParticipantId.replacingOccurrences(of: "participant-", with: "")
+        guard recipientUserId.isEmpty == false else {
+            throw APIError.server("Invalid recipient")
+        }
+        let sender = user(id: payerUserId) ?? currentUser
+        let receiver = user(id: recipientUserId) ?? currentUser
+        let minor = Double(request.minorUnits) ?? 0
+        let scaled = minor / pow(10.0, Double(request.currencyExponent))
+        transactions.insert(
+            TransactionDTO(
+                id: "transaction-\(UUID().uuidString)",
+                amount: scaled,
+                currency: request.currencyCode,
+                note: request.note,
+                group: groupSummary(id: groupId),
+                sender: sender,
+                receiver: receiver,
+                createdAt: today
+            ),
+            at: 0
+        )
+        _ = bumpSettlementVersion(groupId)
+        let state = try settleUpSnapshot(groupId: groupId, afterVersion: nil)
+        return SettlementMutationResponseDTO(
+            result: SettlementMutationResultDTO(version: state.version, recordId: "record-mock", eventType: "settlement.created"),
+            state: state
+        )
+    }
+
+    private func postReversal(groupId: String, settlementId: String, request: CreateReversalRequest) throws -> SettlementMutationResponseDTO {
+        guard request.expectedVersion == settlementVersion(for: groupId) else {
+            throw SettlementClientError.versionConflict
+        }
+        transactions.removeAll { $0.id == settlementId }
+        _ = bumpSettlementVersion(groupId)
+        settlementCompletedAt[groupId] = nil
+        guard let group = groups.first(where: { $0.id == groupId }) else {
+            throw APIError.server("Group not found")
+        }
+        let state = try settleUpSnapshot(groupId: groupId, afterVersion: nil)
+        return SettlementMutationResponseDTO(
+            result: SettlementMutationResultDTO(version: state.version, recordId: "reversal-mock", eventType: "settlement.reversed"),
+            state: state
+        )
+    }
+
+    private func patchSettlementSettings(groupId: String, request: UpdateSettlementSettingsRequest) throws -> SettlementMutationResponseDTO {
+        guard request.expectedVersion == settlementVersion(for: groupId) else {
+            throw SettlementClientError.versionConflict
+        }
+        let previous = settlementSimplifyDebts[groupId, default: true]
+        guard previous != request.simplifyDebts else {
+            let state = try settleUpSnapshot(groupId: groupId, afterVersion: nil)
+            return SettlementMutationResponseDTO(
+                result: SettlementMutationResultDTO(version: state.version, recordId: "noop", eventType: "setting.noop"),
+                state: state
+            )
+        }
+        settlementSimplifyDebts[groupId] = request.simplifyDebts
+        _ = bumpSettlementVersion(groupId)
+        let state = try settleUpSnapshot(groupId: groupId, afterVersion: nil)
+        return SettlementMutationResponseDTO(
+            result: SettlementMutationResultDTO(version: state.version, recordId: "setting-mock", eventType: "setting.changed"),
+            state: state
+        )
+    }
+
     private func validateExpenseRequest(_ request: CreateExpenseRequest) throws {
         let splitTotal = request.splits.reduce(0.0) { $0 + $1.amount }
         guard abs(splitTotal - request.amount) <= 0.02 else {
@@ -399,12 +693,27 @@ actor MockBillBanditAPI {
         guard memberIDs.contains(currentUser.id) else {
             throw APIError.server("Forbidden")
         }
+        try ensureMutableGroup(group)
         guard memberIDs.contains(request.paidById) else {
             throw APIError.server("Payer is not a member of this group")
         }
         for split in request.splits where memberIDs.contains(split.userId) == false {
             throw APIError.server("User \(split.userId) is not a member of this group")
         }
+    }
+
+    private func ensureMutableGroup(_ group: GroupDTO) throws {
+        guard group.isFinalized == false else {
+            throw APIError.server("Final groups can't be changed")
+        }
+    }
+
+    private func ensureMutableGroup(id groupId: String?) throws {
+        guard let groupId else { return }
+        guard let group = groups.first(where: { $0.id == groupId }) else {
+            throw APIError.server("Group not found")
+        }
+        try ensureMutableGroup(group)
     }
 
     private func transactionParties(from request: CreateTransactionRequest) throws -> (sender: UserDTO, receiver: UserDTO) {
@@ -474,6 +783,12 @@ actor MockBillBanditAPI {
     private func user(email: String) -> UserDTO? {
         dynamicUsers.values.first { $0.email?.lowercased() == email.lowercased() }
             ?? [alice, bob, carol, dave].first { $0.email?.lowercased() == email.lowercased() }
+    }
+
+    private func user(username: String) -> UserDTO? {
+        let normalizedUsername = username.normalizedMockUsername
+        return dynamicUsers.values.first { $0.matches(username: normalizedUsername) }
+            ?? [alice, bob, carol, dave].first { $0.matches(username: normalizedUsername) }
     }
 
     private func mockAuthUser(identifier: String) -> UserDTO {
@@ -546,12 +861,45 @@ private struct MockFixtureUser: Decodable {
     }
 }
 
+private extension UserDTO {
+    func matches(username normalizedUsername: String) -> Bool {
+        [
+            preferredName,
+            name,
+            email?.split(separator: "@").first.map(String.init),
+            email
+        ]
+        .compactMap { $0?.normalizedMockUsername }
+        .contains(normalizedUsername)
+    }
+}
+
+private extension GroupDTO {
+    var isFinalized: Bool {
+        let normalizedStatus = status?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .uppercased()
+        return normalizedStatus == "FINAL" || normalizedStatus == "FINALIZED" || finalizedAt != nil
+    }
+}
+
+private extension String {
+    var normalizedMockUsername: String {
+        trimmingCharacters(in: .whitespacesAndNewlines)
+            .lowercased()
+            .filter { $0.isLetter || $0.isNumber }
+    }
+}
+
 private struct MockFixtureGroup: Decodable {
     let id: String
     let name: String
     let description: String?
     let currency: String
     let category: String
+    let status: String?
+    let finalizedAt: String?
+    let finalizedById: String?
     let members: [MockFixtureMember]
 }
 

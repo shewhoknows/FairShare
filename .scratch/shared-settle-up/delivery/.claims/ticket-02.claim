@@ -1,0 +1,5 @@
+agent=Deliver-01-12-primary
+ticket=02
+primary_paths=apps/web/prisma/schema.prisma,apps/web/lib/settlement/participants/,apps/web/scripts/settlement-backfill.ts
+timestamp=2026-07-30T15:25:00+05:30
+status=complete

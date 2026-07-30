@@ -1,0 +1,5 @@
+agent=Deliver-01-12-primary
+ticket=03
+primary_paths=apps/web/lib/settlement/ledger/,apps/web/tests/settlement/contract.test.ts
+timestamp=2026-07-30T15:20:00+05:30
+status=complete

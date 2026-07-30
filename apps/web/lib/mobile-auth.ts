@@ -16,6 +16,7 @@ type MobileTokenPayload = {
 export type MobileSession = {
   user: {
     id: string
+    username: string | null
     email: string
     name: string | null
     image: string | null
@@ -107,6 +108,7 @@ export async function getMobileSession(req: NextRequest): Promise<MobileSession 
     where: { id: payload.sub },
     select: {
       id: true,
+      username: true,
       email: true,
       name: true,
       image: true,
@@ -136,6 +138,7 @@ export async function authenticateMobileUser(email: string, password: string) {
     where: { email },
     select: {
       id: true,
+      username: true,
       email: true,
       name: true,
       image: true,

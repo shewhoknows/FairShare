@@ -36,6 +36,8 @@ type AuthResponse = {
     phone: string | null
     preferredName: string | null
     upiID: string | null
+    username: string | null
+    hasUsername: boolean
     isProfileComplete: boolean
   }
 }
@@ -68,6 +70,15 @@ async function main() {
   assert.equal(phoneAuth.user.phone, phone)
   assert.ok(phoneAuth.token.length > 20)
 
+  const uniqueUsername = `bandit_${Date.now().toString(36)}`
+  const claimed = await requestJson<UserResponse>('/api/mobile/auth/username', {
+    method: 'POST',
+    headers: { authorization: `Bearer ${phoneAuth.token}` },
+    body: JSON.stringify({ username: uniqueUsername.toUpperCase() }),
+  })
+  assert.equal(claimed.user.username, uniqueUsername)
+  assert.equal(claimed.user.hasUsername, true)
+
   const profile = await requestJson<UserResponse>('/api/mobile/auth/profile', {
     method: 'PUT',
     headers: { authorization: `Bearer ${phoneAuth.token}` },
@@ -93,6 +104,19 @@ async function main() {
   assert.equal(emailAuth.user.email, email)
   assert.ok(emailAuth.token.length > 20)
 
+  const collision = await fetch(`${baseUrl}/api/mobile/auth/username`, {
+    method: 'POST',
+    headers: {
+      accept: 'application/json',
+      'content-type': 'application/json',
+      authorization: `Bearer ${emailAuth.token}`,
+    },
+    body: JSON.stringify({ username: uniqueUsername }),
+  })
+  const collisionBody = await collision.json()
+  assert.equal(collision.status, 409)
+  assert.equal(collisionBody.code, 'username_taken')
+
   const appleToken = process.env.MOBILE_AUTH_MOCK_APPLE_TOKEN
   if (appleToken) {
     const appleAuth = await requestJson<AuthResponse>('/api/mobile/auth/apple', {
@@ -105,6 +129,17 @@ async function main() {
     })
     assert.ok(appleAuth.token.length > 20)
     assert.equal(appleAuth.user.email, process.env.MOBILE_AUTH_MOCK_APPLE_EMAIL)
+
+    const repeatedAppleAuth = await requestJson<AuthResponse>('/api/mobile/auth/apple', {
+      method: 'POST',
+      body: JSON.stringify({
+        identityToken: appleToken,
+        name: 'Different Client Name',
+        email: `untrusted-${runId}@billbandit-test.com`,
+      }),
+    })
+    assert.equal(repeatedAppleAuth.user.id, appleAuth.user.id)
+    assert.equal(repeatedAppleAuth.user.email, appleAuth.user.email)
   }
 
   console.log('Mobile auth API checks passed.')

@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { createExpenseSchema } from '@/lib/validations'
 import { roundAmount, formatCurrency } from '@/lib/utils'
+import { dualWriteExpenseAmount, onGroupExpenseMutation } from '@/lib/settlement/version/sources'
 
 export async function GET(
   _req: NextRequest,
@@ -80,6 +81,8 @@ export async function PUT(
       )
     }
 
+    const canonical = await dualWriteExpenseAmount(roundAmount(data.amount), data.currency)
+
     // Delete old splits and recreate
     await prisma.expenseSplit.deleteMany({ where: { expenseId: params.id } })
 
@@ -88,6 +91,8 @@ export async function PUT(
       data: {
         description: data.description,
         amount: roundAmount(data.amount),
+        amountMinorUnits: canonical?.amountMinorUnits,
+        currencyExponent: canonical?.currencyExponent,
         currency: data.currency,
         date: new Date(data.date),
         category: data.category,
@@ -95,11 +100,16 @@ export async function PUT(
         splitType: data.splitType,
         notes: data.notes,
         splits: {
-          create: data.splits.map((s) => ({
-            userId: s.userId,
-            amount: roundAmount(s.amount),
-            percentage: s.percentage,
-            shares: s.shares,
+          create: await Promise.all(data.splits.map(async (s) => {
+            const splitCanonical = await dualWriteExpenseAmount(roundAmount(s.amount), data.currency)
+            return {
+              userId: s.userId,
+              amount: roundAmount(s.amount),
+              amountMinorUnits: splitCanonical?.amountMinorUnits,
+              currencyExponent: splitCanonical?.currencyExponent,
+              percentage: s.percentage,
+              shares: s.shares,
+            }
           })),
         },
       },
@@ -109,6 +119,10 @@ export async function PUT(
         group: { select: { id: true, name: true } },
       },
     })
+
+    if (expense.groupId) {
+      await onGroupExpenseMutation(expense.groupId, params.id, 'expense_updated')
+    }
 
     await prisma.activityLog.create({
       data: {
@@ -155,6 +169,10 @@ export async function DELETE(
     where: { id: params.id },
     data: { isDeleted: true },
   })
+
+  if (expense.groupId) {
+    await onGroupExpenseMutation(expense.groupId, params.id, 'expense_deleted')
+  }
 
   await prisma.activityLog.create({
     data: {

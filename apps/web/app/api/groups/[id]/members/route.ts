@@ -3,6 +3,8 @@ import { getServerSession } from 'next-auth'
 import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { addMemberSchema } from '@/lib/validations'
+import { onMembershipMutation } from '@/lib/settlement/version/sources'
+import { ensureParticipantsForGroup, markParticipantDeparted } from '@/lib/settlement/participants/service'
 
 export async function POST(
   req: NextRequest,
@@ -47,6 +49,9 @@ export async function POST(
     include: { user: { select: { id: true, name: true, image: true, email: true } } },
   })
 
+  await ensureParticipantsForGroup(params.id)
+  await onMembershipMutation(params.id, member.id)
+
   await prisma.activityLog.create({
     data: {
       userId: session.user.id,
@@ -79,9 +84,12 @@ export async function DELETE(
     return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
   }
 
+  await markParticipantDeparted(params.id, userId)
   await prisma.groupMember.delete({
     where: { groupId_userId: { groupId: params.id, userId } },
   })
+
+  await onMembershipMutation(params.id, userId)
 
   return NextResponse.json({ success: true })
 }

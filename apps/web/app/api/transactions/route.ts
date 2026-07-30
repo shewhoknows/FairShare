@@ -4,6 +4,9 @@ import { authOptions } from '@/lib/auth'
 import { prisma } from '@/lib/prisma'
 import { createTransactionSchema } from '@/lib/validations'
 import { formatCurrency } from '@/lib/utils'
+import { adaptLegacyGroupSettlement } from '@/lib/settlement/legacy/adapter'
+import { SettlementCommandError } from '@/lib/settlement/commands/core'
+import { onSettlementCommandCommitted } from '@/lib/settlement/version/sources'
 
 export async function GET() {
   const session = await getServerSession(authOptions)
@@ -77,6 +80,36 @@ export async function POST(req: NextRequest) {
     ])
     if (!sender) return NextResponse.json({ error: 'Sender not found' }, { status: 404 })
     if (!receiver) return NextResponse.json({ error: 'Receiver not found' }, { status: 404 })
+
+    if (groupId) {
+      try {
+        const result = await adaptLegacyGroupSettlement({
+          groupId,
+          userId: session.user.id,
+          senderId,
+          receiverId,
+          amount,
+          currency: currency ?? 'INR',
+          note,
+          route: '/api/transactions',
+        })
+        await onSettlementCommandCommitted()
+        const transaction = await prisma.transaction.findUnique({
+          where: { id: result.transactionId },
+          include: {
+            sender: { select: { id: true, name: true, image: true } },
+            receiver: { select: { id: true, name: true, image: true } },
+            group: { select: { id: true, name: true } },
+          },
+        })
+        return NextResponse.json({ transaction, settlement: result }, { status: 201 })
+      } catch (error) {
+        if (error instanceof SettlementCommandError) {
+          return NextResponse.json({ error: error.code, ...error.details }, { status: error.status })
+        }
+        throw error
+      }
+    }
 
     const transaction = await prisma.transaction.create({
       data: {

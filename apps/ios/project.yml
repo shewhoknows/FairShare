@@ -6,6 +6,10 @@ options:
 configs:
   Debug: debug
   Release: release
+packages:
+  PusherSwift:
+    url: https://github.com/pusher/pusher-websocket-swift
+    version: 10.1.5
 settings:
   base:
     SWIFT_VERSION: "6.0"
@@ -37,6 +41,9 @@ targets:
     configFiles:
       Debug: Config/Debug.xcconfig
       Release: Config/Release.xcconfig
+    dependencies:
+      - package: PusherSwift
+        product: PusherSwift
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.eshabhoon.fairshare
@@ -49,8 +56,17 @@ targets:
       path: BillBanditApp/Sources/Info.plist
       properties:
         CFBundleDisplayName: BillBandit
+        CFBundleShortVersionString: "1.0"
+        CFBundleVersion: "2"
         API_BASE_URL: $(API_BASE_URL)
+        PUSHER_KEY: $(PUSHER_KEY)
+        PUSHER_CLUSTER: $(PUSHER_CLUSTER)
         UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
         NSAppTransportSecurity:
           NSExceptionDomains:
             localhost:

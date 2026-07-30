@@ -3,6 +3,8 @@ import { prisma } from '@/lib/prisma'
 import { addMemberSchema } from '@/lib/validations'
 import { requireMobileSession } from '@/lib/mobile-auth'
 import { mobileMember } from '@/lib/mobile-dto'
+import { onMembershipMutation } from '@/lib/settlement/version/sources'
+import { ensureParticipantsForGroup } from '@/lib/settlement/participants/service'
 
 export async function POST(
   req: NextRequest,
@@ -13,8 +15,12 @@ export async function POST(
 
   const myMembership = await prisma.groupMember.findUnique({
     where: { groupId_userId: { groupId: params.id, userId: session.user.id } },
+    include: { group: { select: { finalizedAt: true } } },
   })
   if (!myMembership) return NextResponse.json({ error: 'Forbidden' }, { status: 403 })
+  if (myMembership.group.finalizedAt) {
+    return NextResponse.json({ error: 'Group is finalized' }, { status: 409 })
+  }
 
   const body = await req.json()
   const parsed = addMemberSchema.safeParse(body)
@@ -42,6 +48,9 @@ export async function POST(
     include: { user: { select: { id: true, name: true, image: true, email: true } } },
   })
 
+  await ensureParticipantsForGroup(params.id)
+  await onMembershipMutation(params.id, member.id)
+
   await prisma.activityLog.create({
     data: {
       userId: session.user.id,
@@ -53,4 +62,3 @@ export async function POST(
 
   return NextResponse.json({ member: mobileMember(member) }, { status: 201 })
 }
-

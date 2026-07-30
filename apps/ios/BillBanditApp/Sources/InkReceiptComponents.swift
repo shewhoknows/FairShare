@@ -1,43 +1,15 @@
 import SwiftUI
-import UIKit
 
 enum InkReceiptTheme {
-    static let receiptCream = adaptiveColor(
-        light: UIColor(red: 1.00, green: 0.96, blue: 0.87, alpha: 1.00),
-        dark: UIColor(red: 0.12, green: 0.13, blue: 0.18, alpha: 1.00)
-    )
-    static let receiptPaper = adaptiveColor(
-        light: UIColor(red: 0.97, green: 0.95, blue: 0.87, alpha: 1.00),
-        dark: UIColor(red: 0.16, green: 0.17, blue: 0.23, alpha: 1.00)
-    )
-    static let finalStampWhite = adaptiveColor(
-        light: UIColor(red: 0.97, green: 0.95, blue: 0.87, alpha: 1.00),
-        dark: UIColor(red: 0.23, green: 0.24, blue: 0.31, alpha: 1.00)
-    )
-    static let structureInk = adaptiveColor(
-        light: UIColor(red: 0.03, green: 0.17, blue: 0.56, alpha: 1.00),
-        dark: UIColor(red: 0.62, green: 0.73, blue: 1.00, alpha: 1.00)
-    )
-    static let rupeeBlue = adaptiveColor(
-        light: UIColor(red: 0.06, green: 0.27, blue: 0.84, alpha: 1.00),
-        dark: UIColor(red: 0.38, green: 0.57, blue: 1.00, alpha: 1.00)
-    )
-    static let settledGreen = adaptiveColor(
-        light: UIColor(red: 0.12, green: 0.56, blue: 0.40, alpha: 1.00),
-        dark: UIColor(red: 0.38, green: 0.84, blue: 0.65, alpha: 1.00)
-    )
-    static let dangerInk = adaptiveColor(
-        light: UIColor(red: 0.66, green: 0.12, blue: 0.20, alpha: 1.00),
-        dark: UIColor(red: 1.00, green: 0.48, blue: 0.56, alpha: 1.00)
-    )
-    static let fadedInk = adaptiveColor(
-        light: UIColor(red: 0.33, green: 0.39, blue: 0.55, alpha: 1.00),
-        dark: UIColor(red: 0.70, green: 0.74, blue: 0.84, alpha: 1.00)
-    )
-    static let dividerInk = adaptiveColor(
-        light: UIColor(red: 0.03, green: 0.17, blue: 0.56, alpha: 0.20),
-        dark: UIColor(red: 0.62, green: 0.73, blue: 1.00, alpha: 0.24)
-    )
+    static let receiptCream = Color(red: 1.00, green: 0.96, blue: 0.87)
+    static let receiptPaper = Color(red: 0.97, green: 0.95, blue: 0.87)
+    static let finalStampWhite = Color(red: 0.97, green: 0.95, blue: 0.87)
+    static let structureInk = Color(red: 0.03, green: 0.17, blue: 0.56)
+    static let rupeeBlue = Color(red: 0.06, green: 0.27, blue: 0.84)
+    static let settledGreen = Color(red: 0.12, green: 0.56, blue: 0.40)
+    static let dangerInk = Color(red: 0.66, green: 0.12, blue: 0.20)
+    static let fadedInk = Color(red: 0.33, green: 0.39, blue: 0.55)
+    static let dividerInk = Color(red: 0.03, green: 0.17, blue: 0.56).opacity(0.20)
 
     static let receiptShadow = Color.black.opacity(0.08)
 
@@ -46,12 +18,6 @@ enum InkReceiptTheme {
     static let amountFont = Font.system(.headline, design: .monospaced).weight(.bold)
     static let labelFont = Font.system(.caption, design: .monospaced).weight(.semibold)
     static let bodyFont = Font.system(.subheadline, design: .rounded)
-
-    private static func adaptiveColor(light: UIColor, dark: UIColor) -> Color {
-        Color(uiColor: UIColor { traits in
-            traits.userInterfaceStyle == .dark ? dark : light
-        })
-    }
 }
 
 struct ReceiptCard<Content: View>: View {
@@ -59,6 +25,10 @@ struct ReceiptCard<Content: View>: View {
     let title: String?
     let subtitle: String?
     let barcodeValue: String?
+    let barcodeHorizontalAlignment: HorizontalAlignment
+    let minHeight: CGFloat?
+    let pinsBarcodeToBottom: Bool
+    let footerAboveBarcode: AnyView?
     let showsPerforatedEdges: Bool
     let content: Content
 
@@ -67,6 +37,10 @@ struct ReceiptCard<Content: View>: View {
         title: String? = nil,
         subtitle: String? = nil,
         barcodeValue: String? = nil,
+        barcodeHorizontalAlignment: HorizontalAlignment = .leading,
+        minHeight: CGFloat? = nil,
+        pinsBarcodeToBottom: Bool = false,
+        footerAboveBarcode: AnyView? = nil,
         showsPerforatedEdges: Bool = true,
         @ViewBuilder content: () -> Content
     ) {
@@ -74,6 +48,10 @@ struct ReceiptCard<Content: View>: View {
         self.title = title
         self.subtitle = subtitle
         self.barcodeValue = barcodeValue
+        self.barcodeHorizontalAlignment = barcodeHorizontalAlignment
+        self.minHeight = minHeight
+        self.pinsBarcodeToBottom = pinsBarcodeToBottom
+        self.footerAboveBarcode = footerAboveBarcode
         self.showsPerforatedEdges = showsPerforatedEdges
         self.content = content()
     }
@@ -88,12 +66,18 @@ struct ReceiptCard<Content: View>: View {
             content
 
             if let barcodeValue {
+                if pinsBarcodeToBottom {
+                    Spacer(minLength: 0)
+                }
+                if let footerAboveBarcode {
+                    footerAboveBarcode
+                }
                 PerforationDivider()
-                Barcode(value: barcodeValue)
+                Barcode(value: barcodeValue, horizontalAlignment: barcodeHorizontalAlignment)
             }
         }
         .padding(18)
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .frame(maxWidth: .infinity, minHeight: minHeight, alignment: .topLeading)
         .background(
             RoundedRectangle(cornerRadius: 8, style: .continuous)
                 .fill(InkReceiptTheme.receiptPaper)
@@ -274,10 +258,11 @@ struct Seal: View {
 struct Barcode: View {
     let value: String
     var height: CGFloat = 42
+    var horizontalAlignment: HorizontalAlignment = .leading
     var ink = InkReceiptTheme.structureInk
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 5) {
+        VStack(alignment: horizontalAlignment, spacing: 5) {
             HStack(alignment: .bottom, spacing: 2) {
                 ForEach(Array(widths.enumerated()), id: \.offset) { _, width in
                     RoundedRectangle(cornerRadius: 0.8)
@@ -285,7 +270,6 @@ struct Barcode: View {
                         .frame(width: width, height: height)
                 }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
             .clipped()
             .accessibilityHidden(true)
 
@@ -295,7 +279,19 @@ struct Barcode: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.7)
         }
+        .frame(maxWidth: .infinity, alignment: frameAlignment)
         .accessibilityLabel("Barcode \(value)")
+    }
+
+    private var frameAlignment: Alignment {
+        switch horizontalAlignment {
+        case .center:
+            .center
+        case .trailing:
+            .trailing
+        default:
+            .leading
+        }
     }
 
     private var widths: [CGFloat] {

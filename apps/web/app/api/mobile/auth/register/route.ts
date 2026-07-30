@@ -30,6 +30,7 @@ export async function POST(req: NextRequest) {
       },
       select: {
         id: true,
+        username: true,
         name: true,
         email: true,
         image: true,

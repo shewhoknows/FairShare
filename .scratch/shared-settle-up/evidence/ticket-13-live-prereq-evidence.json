@@ -1,0 +1,87 @@
+{
+  "provisionedAt": "2026-07-30T10:28:52.572Z",
+  "updatedAt": "2026-07-30T11:18:00.000Z",
+  "baseUrl": "http://127.0.0.1:3000",
+  "group": {
+    "id": "cms7dfe9g0003hzvrlxskdt83",
+    "name": "Ticket13-live-test",
+    "memberUserIds": [
+      "cms7dfct40000hzvryckoloxe",
+      "cms7dfdfk0001hzvro5gj718m"
+    ],
+    "memberLabels": [
+      "A",
+      "B"
+    ]
+  },
+  "users": {
+    "A": {
+      "label": "A",
+      "userId": "cms7dfct40000hzvryckoloxe",
+      "email": "ticket13-usera-1785407329937@billbandit-test.com",
+      "name": "Ticket13 UserA",
+      "isProfileComplete": true,
+      "groupMember": true
+    },
+    "B": {
+      "label": "B",
+      "userId": "cms7dfdfk0001hzvro5gj718m",
+      "email": "ticket13-userb-1785407329937@billbandit-test.com",
+      "name": "Ticket13 UserB",
+      "isProfileComplete": true,
+      "groupMember": true
+    },
+    "C": {
+      "label": "C",
+      "userId": "cms7dfdx30002hzvrv9lu7g9l",
+      "email": "ticket13-userc-1785407329937@billbandit-test.com",
+      "name": "Ticket13 UserC",
+      "isProfileComplete": true,
+      "groupMember": false
+    }
+  },
+  "userCNonMember": true,
+  "clients": {
+    "A": {
+      "label": "User A (client 1)",
+      "platform": "ios-simulator",
+      "deviceName": "iPhone 17",
+      "udid": "3D6F65CE-C50F-4CE5-BDA3-5B314314FB34",
+      "bundleId": "com.eshabhoon.fairshare",
+      "apiBaseUrl": "http://127.0.0.1:3000",
+      "signedIn": true,
+      "note": "Signed in — Settle Up visible with Ticket13-live-test"
+    },
+    "B": {
+      "label": "User B (client 2)",
+      "platform": "ios-simulator",
+      "deviceName": "iPhone 17 Pro",
+      "udid": "87C52D22-6951-4795-ADDD-2FAC058A8CF2",
+      "bundleId": "com.eshabhoon.fairshare",
+      "apiBaseUrl": "http://127.0.0.1:3000",
+      "signedIn": true,
+      "note": "Signed in — Settle Up visible with Ticket13-live-test"
+    },
+    "C": {
+      "label": "User C (unauthorized identity)",
+      "platform": "not launched",
+      "note": "Account exists in DB but is NOT a member of Ticket13-live-test. Use any third client or API for private-channel rejection checks."
+    }
+  },
+  "manualLogin": {
+    "method": "OTP via ink auth flow (Login → email → Send code → Verify)",
+    "otpCode": "123456",
+    "hint": "MOBILE_AUTH_TEST_CODE=123456 and MOBILE_AUTH_TEST_IDENTIFIERS=* are set in root .env"
+  },
+  "pusherPublicEnv": {
+    "NEXT_PUBLIC_PUSHER_KEY": "present",
+    "NEXT_PUBLIC_PUSHER_CLUSTER": "present"
+  },
+  "prerequisitesStatus": {
+    "devServer": "running on http://127.0.0.1:3000",
+    "postgres": "local localhost:5432/fairshare",
+    "usersABC": "provisioned",
+    "isolatedGroup": "provisioned",
+    "twoSignedInClients": "confirmed 2026-07-30"
+  }
+}

@@ -1,0 +1,5 @@
+agent=Deliver-01-12-primary
+ticket=07
+primary_paths=apps/web/lib/settlement/legacy/,apps/web/app/api/transactions/route.ts,apps/web/app/api/mobile/transactions/route.ts
+timestamp=2026-07-30T15:20:00+05:30
+status=complete

@@ -8,6 +8,7 @@ import { verifyAppleIdentityToken } from '@/lib/apple-id-token'
 
 const userSelect = {
   id: true,
+  username: true,
   name: true,
   email: true,
   image: true,
@@ -25,61 +26,42 @@ export async function POST(req: NextRequest) {
     }
 
     const identity = await verifyAppleIdentityToken(parsed.data.identityToken, parsed.data.nonce)
-    const email = identity.email ?? parsed.data.email
+    // Only trust the email Apple signed into the identity token. A client-
+    // supplied email must never link an Apple subject to somebody else's user.
+    const email = identity.email ?? syntheticEmailForAppleSubject(identity.subject)
+    const displayName = parsed.data.name ?? parsed.data.fullName
 
-    const linkedAccount = await prisma.account.findUnique({
+    const account = await prisma.account.upsert({
       where: {
         provider_providerAccountId: {
           provider: 'apple',
           providerAccountId: identity.subject,
         },
       },
-      include: { user: true },
-    })
-
-    if (linkedAccount?.user) {
-      const user = await prisma.user.findUniqueOrThrow({
-        where: { id: linkedAccount.user.id },
-        select: userSelect,
-      })
-      return NextResponse.json({ token: createMobileToken(user), user: mobileUser(user) })
-    }
-
-    const user = await findOrCreateAppleUser(
-      identity.subject,
-      email,
-      parsed.data.name ?? parsed.data.fullName
-    )
-    await prisma.account.create({
-      data: {
-        userId: user.id,
+      update: {},
+      create: {
         type: 'oauth',
         provider: 'apple',
         providerAccountId: identity.subject,
+        user: {
+          connectOrCreate: {
+            where: { email },
+            create: {
+              email,
+              emailVerified: identity.email ? new Date() : null,
+              name: displayName ?? null,
+              preferredName: displayName ?? null,
+              image: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(identity.subject)}`,
+            },
+          },
+        },
       },
+      select: { user: { select: userSelect } },
     })
-
+    const user = account.user
     return NextResponse.json({ token: createMobileToken(user), user: mobileUser(user) })
   } catch (error) {
     console.error('[MOBILE APPLE AUTH]', error)
     return NextResponse.json({ error: 'Apple sign-in failed' }, { status: 401 })
   }
-}
-
-async function findOrCreateAppleUser(subject: string, email?: string, name?: string) {
-  if (email) {
-    const existing = await prisma.user.findUnique({ where: { email }, select: userSelect })
-    if (existing) return existing
-  }
-
-  return prisma.user.create({
-    data: {
-      email: email ?? syntheticEmailForAppleSubject(subject),
-      emailVerified: email ? new Date() : null,
-      name: name ?? null,
-      preferredName: name ?? null,
-      image: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(subject)}`,
-    },
-    select: userSelect,
-  })
 }

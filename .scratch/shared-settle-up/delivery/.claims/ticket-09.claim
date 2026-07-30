@@ -1,0 +1,5 @@
+agent=lane-B-api-realtime
+ticket=09
+paths=apps/web/instrumentation.ts,apps/web/lib/settlement/outbox/,apps/web/app/api/groups/[id]/realtime/auth/route.ts,apps/web/tests/settlement/outbox.test.ts,apps/web/next.config.js
+ts=2026-07-30T15:23:00+05:30
+status=complete

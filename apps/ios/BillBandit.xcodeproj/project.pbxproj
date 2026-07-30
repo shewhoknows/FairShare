@@ -9,17 +9,23 @@
 /* Begin PBXBuildFile section */
 		011B72C68DF70422074FE379 /* ExpenseEditorView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F827ACD9E3434B5156CBACF9 /* ExpenseEditorView.swift */; };
 		0479B9FD5B0FA031B5923369 /* SettleUpView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 09C2970D16644F7DFA25BE43 /* SettleUpView.swift */; };
+		13736127F9BA3E79CCF9699A /* SettlementPusherRealtimeClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6D63AED87F9405C5F399BEC /* SettlementPusherRealtimeClient.swift */; };
 		22C15020741F70D9B1D54DDC /* Formatters.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9306E39C7E159FA283E171E /* Formatters.swift */; };
 		2EF10781C3F4220A47A7394C /* DashboardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0552F4B53611F95EB5B90A62 /* DashboardView.swift */; };
 		37CE0E4300724DF788F90656 /* GroupsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2D34951491A26E576D171DDD /* GroupsView.swift */; };
+		38C85789DA22B7099DFEB29D /* SettlementModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65C2E394D25E7BD812EFD23B /* SettlementModels.swift */; };
 		3A0138E012EDC4ED02F32D36 /* BillBanditApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5E33867B4FDEA34F5BFBF60 /* BillBanditApp.swift */; };
 		46F1561B006C7A8391D7B1A1 /* AuthView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9F0F12FB02047AFC25EC83E /* AuthView.swift */; };
+		4D602F30BCFFF6872CF00E01 /* SettlementRealtimeClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 97A742DA762918C7F9D38013 /* SettlementRealtimeClient.swift */; };
+		566446A451FE3FA284C988A1 /* PusherSwift in Frameworks */ = {isa = PBXBuildFile; productRef = A1134A80F72F0CD3B839F447 /* PusherSwift */; };
+		768D56BC4990A3624B19B7BB /* SettlementStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32F189822CCEB5F5D5E82A1E /* SettlementStore.swift */; };
 		81B6914C2BACE4BA524992F4 /* MockBillBanditAPI.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B41CB344FB8007B905F7406 /* MockBillBanditAPI.swift */; };
 		8A28DC3DD25E88CBE247D7CC /* PaisaTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3066FC338ACECEDBC4C4BEC2 /* PaisaTheme.swift */; };
 		8AA39CCF977CA25478FC664B /* BillBanditUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F64CBA2489E706656D4FFC31 /* BillBanditUITests.swift */; };
 		96FF1F305577F92DC77BBC5C /* APIClient.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FBF0183518DE539C5B42421 /* APIClient.swift */; };
 		9B945B5090871AAD5D03E344 /* ParityFixtures.swift in Sources */ = {isa = PBXBuildFile; fileRef = 78AEEDFB563365FE8B714063 /* ParityFixtures.swift */; };
 		9F9AAA9441D0F5F764E4FA52 /* Models.swift in Sources */ = {isa = PBXBuildFile; fileRef = B514692D33336C4A75C73D97 /* Models.swift */; };
+		ABEC58586C1947AE81EA4695 /* SettlementStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 93083AAFA673A4E0FA8534F7 /* SettlementStoreTests.swift */; };
 		B4EAA11A7AEE9470F08FDF7A /* AuthStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7692D7C8A57DBA9D93693D1D /* AuthStore.swift */; };
 		C2B99D49DEBE5803BD52FE78 /* BillBanditInkPrototypeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0223CE1C9C01A2D11533192C /* BillBanditInkPrototypeView.swift */; };
 		D31B909784971A8A35C23682 /* KeychainTokenStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3C6EAD56E28BB7131857211 /* KeychainTokenStore.swift */; };
@@ -59,15 +65,20 @@
 		2D34951491A26E576D171DDD /* GroupsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupsView.swift; sourceTree = "<group>"; };
 		2E010883E1C8B4AECF8FC59C /* BillBandit.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = BillBandit.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		3066FC338ACECEDBC4C4BEC2 /* PaisaTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaisaTheme.swift; sourceTree = "<group>"; };
+		32F189822CCEB5F5D5E82A1E /* SettlementStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettlementStore.swift; sourceTree = "<group>"; };
 		32FA1D3995648FDB8F21349F /* BillBanditUITests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BillBanditUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		4652772E8C74349E98AF2FCA /* InkAuthFlowView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InkAuthFlowView.swift; sourceTree = "<group>"; };
 		46E4B9046848FA53AF6A08F0 /* GroupDetailView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GroupDetailView.swift; sourceTree = "<group>"; };
 		4D8C60FC951D7BB34C575021 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
+		59DCA648FCDCBF1B4DFAF591 /* BillBandit.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = BillBandit.entitlements; sourceTree = "<group>"; };
+		65C2E394D25E7BD812EFD23B /* SettlementModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettlementModels.swift; sourceTree = "<group>"; };
 		6ED4E37B1667AEC6352AE9B2 /* Release.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Release.xcconfig; sourceTree = "<group>"; };
 		755CD3271B8FCB1F86E60D0D /* Debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Debug.xcconfig; sourceTree = "<group>"; };
 		7692D7C8A57DBA9D93693D1D /* AuthStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthStore.swift; sourceTree = "<group>"; };
 		78AEEDFB563365FE8B714063 /* ParityFixtures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ParityFixtures.swift; sourceTree = "<group>"; };
 		8471BA0AD5C3241B36BB6767 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		93083AAFA673A4E0FA8534F7 /* SettlementStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettlementStoreTests.swift; sourceTree = "<group>"; };
+		97A742DA762918C7F9D38013 /* SettlementRealtimeClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettlementRealtimeClient.swift; sourceTree = "<group>"; };
 		9FBF0183518DE539C5B42421 /* APIClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = APIClient.swift; sourceTree = "<group>"; };
 		A5E33867B4FDEA34F5BFBF60 /* BillBanditApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BillBanditApp.swift; sourceTree = "<group>"; };
 		AD23BBF3460EF2E1BB4B2BE0 /* BillBanditMascots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BillBanditMascots.swift; sourceTree = "<group>"; };
@@ -75,11 +86,23 @@
 		B9306E39C7E159FA283E171E /* Formatters.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Formatters.swift; sourceTree = "<group>"; };
 		B9F0F12FB02047AFC25EC83E /* AuthView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AuthView.swift; sourceTree = "<group>"; };
 		BBC4D221BC69A804845EC851 /* MainTabView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MainTabView.swift; sourceTree = "<group>"; };
+		D6D63AED87F9405C5F399BEC /* SettlementPusherRealtimeClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettlementPusherRealtimeClient.swift; sourceTree = "<group>"; };
 		D80B5FF88B17491F9F09D927 /* BillBanditTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = BillBanditTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		F3C6EAD56E28BB7131857211 /* KeychainTokenStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeychainTokenStore.swift; sourceTree = "<group>"; };
 		F64CBA2489E706656D4FFC31 /* BillBanditUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BillBanditUITests.swift; sourceTree = "<group>"; };
 		F827ACD9E3434B5156CBACF9 /* ExpenseEditorView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ExpenseEditorView.swift; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		7FEFF782689ED89811403126 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				566446A451FE3FA284C988A1 /* PusherSwift in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
 		08BE5E2FFDAC71D52A152C26 /* Config */ = {
@@ -95,6 +118,7 @@
 			isa = PBXGroup;
 			children = (
 				27A44EE3A1CA4C2D1B6C319F /* BillBanditTests.swift */,
+				93083AAFA673A4E0FA8534F7 /* SettlementStoreTests.swift */,
 			);
 			name = Tests;
 			path = BillBanditApp/Tests;
@@ -116,6 +140,7 @@
 				8471BA0AD5C3241B36BB6767 /* Assets.xcassets */,
 				7692D7C8A57DBA9D93693D1D /* AuthStore.swift */,
 				B9F0F12FB02047AFC25EC83E /* AuthView.swift */,
+				59DCA648FCDCBF1B4DFAF591 /* BillBandit.entitlements */,
 				A5E33867B4FDEA34F5BFBF60 /* BillBanditApp.swift */,
 				0223CE1C9C01A2D11533192C /* BillBanditInkPrototypeView.swift */,
 				AD23BBF3460EF2E1BB4B2BE0 /* BillBanditMascots.swift */,
@@ -133,6 +158,10 @@
 				B514692D33336C4A75C73D97 /* Models.swift */,
 				3066FC338ACECEDBC4C4BEC2 /* PaisaTheme.swift */,
 				78AEEDFB563365FE8B714063 /* ParityFixtures.swift */,
+				65C2E394D25E7BD812EFD23B /* SettlementModels.swift */,
+				D6D63AED87F9405C5F399BEC /* SettlementPusherRealtimeClient.swift */,
+				97A742DA762918C7F9D38013 /* SettlementRealtimeClient.swift */,
+				32F189822CCEB5F5D5E82A1E /* SettlementStore.swift */,
 				09C2970D16644F7DFA25BE43 /* SettleUpView.swift */,
 			);
 			name = Sources;
@@ -187,6 +216,7 @@
 			buildPhases = (
 				C647B13E83C1FC7AADE8ADDB /* Sources */,
 				223D3D61EF3695E97E399B98 /* Resources */,
+				7FEFF782689ED89811403126 /* Frameworks */,
 			);
 			buildRules = (
 			);
@@ -194,6 +224,7 @@
 			);
 			name = BillBandit;
 			packageProductDependencies = (
+				A1134A80F72F0CD3B839F447 /* PusherSwift */,
 			);
 			productName = BillBandit;
 			productReference = 2E010883E1C8B4AECF8FC59C /* BillBandit.app */;
@@ -247,6 +278,9 @@
 			);
 			mainGroup = 94A216636F7614E64BB4C217;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				ECFB05BC80529F5C85AA6829 /* XCRemoteSwiftPackageReference "pusher-websocket-swift" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = CADB6671CC9CACDB7CB0D3D5 /* Products */;
 			projectDirPath = "";
@@ -276,6 +310,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				E66FBD25A9DC01854279A1E3 /* BillBanditTests.swift in Sources */,
+				ABEC58586C1947AE81EA4695 /* SettlementStoreTests.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -303,6 +338,10 @@
 				8A28DC3DD25E88CBE247D7CC /* PaisaTheme.swift in Sources */,
 				9B945B5090871AAD5D03E344 /* ParityFixtures.swift in Sources */,
 				0479B9FD5B0FA031B5923369 /* SettleUpView.swift in Sources */,
+				38C85789DA22B7099DFEB29D /* SettlementModels.swift in Sources */,
+				13736127F9BA3E79CCF9699A /* SettlementPusherRealtimeClient.swift in Sources */,
+				4D602F30BCFFF6872CF00E01 /* SettlementRealtimeClient.swift in Sources */,
+				768D56BC4990A3624B19B7BB /* SettlementStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -603,6 +642,25 @@
 			defaultConfigurationName = Debug;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		ECFB05BC80529F5C85AA6829 /* XCRemoteSwiftPackageReference "pusher-websocket-swift" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/pusher/pusher-websocket-swift";
+			requirement = {
+				kind = exactVersion;
+				version = 10.1.5;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		A1134A80F72F0CD3B839F447 /* PusherSwift */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = ECFB05BC80529F5C85AA6829 /* XCRemoteSwiftPackageReference "pusher-websocket-swift" */;
+			productName = PusherSwift;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = BADD5880512636826A0C3666 /* Project object */;
 }

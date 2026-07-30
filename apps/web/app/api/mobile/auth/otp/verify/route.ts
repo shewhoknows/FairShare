@@ -8,6 +8,7 @@ import { hashOTP, syntheticEmailForPhone } from '@/lib/mobile-auth-identifiers'
 
 const userSelect = {
   id: true,
+  username: true,
   name: true,
   email: true,
   image: true,
